@@ -1,0 +1,20 @@
+/**
+ * The garage. Numbers are factors around 1.
+ * grip: plain rolling hold, drift: pull of a slide, agility: how fast the tail answers, spin: fastest turn (rad/s), steady: how little it overshoots,
+ * drag: air resistance (lower is faster), scrub: speed lost sideways, charge: how fast the slingshot loads. wide/long in metres.
+ * push: gain of a push, how: what the rider pushes with; stunt: name, and how much air resistance it takes away.
+ * pose names the way the rider sits; stars: how many it takes to unlock.
+ */
+export const TOYS = [
+  { id: 'trike', name: 'Slick Trike', note: 'Pedal-less trike on plastic rear sleeves. Does everything well.', stars: 0, grip: 1, drift: 1, agility: 1, spin: 10.5, steady: 1, drag: 0.00228, scrub: 1, charge: 1, weight: 1, wide: 0.95, long: 1.75, push: 1, how: 'rock', stunt: { name: 'Superman', aero: 0.36 }, pose: 'trike' },
+  { id: 'kart', name: 'Caster Kart', note: 'Swivel wheels at the back. Swings out at a touch and spins like a top.', stars: 0, grip: 0.94, drift: 1.04, agility: 1.38, spin: 13.5, steady: 0.86, drag: 0.00237, scrub: 1.04, charge: 1.05, weight: 0.95, wide: 1, long: 1.4, push: 1, how: 'rock', stunt: { name: 'Kart surf', aero: 0 }, pose: 'kart' },
+  { id: 'soapbox', name: 'Soapbox', note: 'Long, low and slippery. Fast on straights, slow to turn round.', stars: 4, grip: 1.08, drift: 0.96, agility: 0.74, spin: 8.6, steady: 1.12, drag: 0.00192, scrub: 1.02, charge: 0.95, weight: 1.15, wide: 1, long: 2.1, push: 0.9, how: 'rock', stunt: { name: 'Submarine', aero: 0.4 }, pose: 'kart' },
+  { id: 'cart', name: 'Shopping Trolley', note: 'Four wheels, four opinions. Hard to calm down, pays the best style.', stars: 8, grip: 0.86, drift: 1.05, agility: 1.24, spin: 12.5, steady: 0.7, drag: 0.00240, scrub: 0.94, charge: 1.2, weight: 0.8, wide: 0.75, long: 1.15, style: 1.25, push: 1.15, how: 'rock', stunt: { name: 'Scooter', aero: 0.05 }, pose: 'crouch' },
+  { id: 'chair', name: 'Office Chair', note: 'Nothing spins faster. Nothing stops spinning slower.', stars: 12, grip: 0.84, drift: 1.02, agility: 1.7, spin: 18, steady: 0.72, drag: 0.00249, scrub: 0.88, charge: 1.1, weight: 0.7, wide: 0.75, long: 0.75, style: 1.15, push: 1.25, how: 'kick', stunt: { name: 'Belly flight', aero: 0.3 }, pose: 'chair' },
+  { id: 'tub', name: 'Bathtub', note: 'Cast iron on casters. Shrugs off walls and keeps its speed in a slide.', stars: 17, grip: 1, drift: 1.05, agility: 0.8, spin: 9, steady: 0.95, drag: 0.00213, scrub: 0.8, charge: 0.95, weight: 2.4, wide: 0.9, long: 1.7, push: 0.8, how: 'rock', stunt: { name: 'Back scrub', aero: 0.12 }, pose: 'tub' },
+  { id: 'luge', name: 'Street Luge', note: 'Flat on your back, feet first. The fastest thing here, if you hold the line.', stars: 23, grip: 1.1, drift: 0.9, agility: 0.86, spin: 9, steady: 1.05, drag: 0.00168, scrub: 1.1, charge: 0.9, weight: 0.85, wide: 0.6, long: 2.2, push: 1.15, how: 'row', stunt: { name: 'Mummy', aero: 0.3 }, pose: 'luge' },
+  { id: 'sofa', name: 'Sofa', note: 'Wide, heavy and calm. Slides for ever at big angles.', stars: 29, grip: 0.98, drift: 1.1, agility: 0.7, spin: 8, steady: 1.25, drag: 0.00234, scrub: 0.7, charge: 1.1, weight: 2, wide: 1.55, long: 0.95, push: 0.75, how: 'kick', stunt: { name: 'Beauty pose', aero: 0 }, pose: 'sofa' },
+  { id: 'donut', name: 'Snow Tube', note: 'Inflatable. Bounces off every wall for free, holds on to nothing.', stars: 35, grip: 0.7, drift: 0.95, agility: 1.3, spin: 14, steady: 0.68, drag: 0.00204, scrub: 0.72, charge: 1.15, weight: 0.6, wide: 1.2, long: 1.2, bouncy: 0.85, push: 1.1, how: 'row', stunt: { name: 'Penguin', aero: 0.34 }, pose: 'tube' },
+  { id: 'skate', name: 'Giant Skate', note: 'A roller skate for a very large foot. Sharp, quick and unforgiving.', stars: 42, grip: 1.12, drift: 1.12, agility: 1.18, spin: 12, steady: 0.8, drag: 0.00198, scrub: 1.08, charge: 1.1, weight: 1, wide: 0.8, long: 1.7, push: 1.2, how: 'scoot', stunt: { name: 'Flamingo', aero: 0 }, pose: 'kart' },
+];
+export const toyOf = (id) => TOYS.find((t) => t.id === id) ?? TOYS[0];

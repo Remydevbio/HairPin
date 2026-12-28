@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { STAGES, stageOf } from '../src/data/stages.js';
+import { Run } from '../src/sim/run.js';
+import { Save, clean } from '../src/game/save.js';
+import { starsOf, clock } from '../src/data/goals.js';
+import { novice } from '../tools/dev/novice.mjs';
+import PAR from '../src/data/par.json' with { type: 'json' };
+for (const s of STAGES) test(`a beginner gets down ${s.id}`, (t) => { const r = novice(s), { stats } = r.score; t.diagnostic(`${s.id}: ${r.me.done.toFixed(1)} s (target ${PAR[s.id].time}), ${Math.round(r.score.total)} points (target ${PAR[s.id].points}), hits ${stats.hits}, falls ${stats.falls}, perfect ${stats.perfect}, slingshots ${stats.exit3}`); assert.ok(r.me.done, 'arrives'); assert.ok(stats.falls < 6, `${stats.falls} falls`); });
+test('sliding beats braking on a road of hairpins', () => { const s = stageOf('hairpins'); assert.ok(novice(s).me.done < novice(s, { slide: false }).me.done); });
+test('a flying start needs a tap just before the lamps turn', () => { const go = (at) => { const run = new Run({ stage: STAGES[0], rivals: 0 }); while (run.time < 0.05) { if (Math.abs(run.time - at) < 0.005) run.inputs[0].boost = true; run.step(); } return run.me.V; }; assert.ok(go(-0.1) > go(-1.5) + 2); });
+test('a boost pays the open chain and costs a third of the bar', () => { const run = new Run({ stage: STAGES[0], rivals: 0 }); while (run.time < 1) run.step(); run.score.flow = 1; run.score.add('link'); run.score.add('link'); const open = run.score.chain * run.score.mult; run.inputs[0].boost = true; run.step(); assert.ok(run.score.total >= open - 1); assert.ok(run.score.flow < 0.7); assert.ok(run.me.boostT > 0); });
+test('a damaged save never breaks the game', () => { for (const bad of [null, 5, 'x', [], { stages: 7 }, { stages: { meadow: null, coast: { stars: 'no', time: NaN, ghost: { d: 4 } } }, set: { quality: 'ultra', sound: 'loud' }, toy: 9 }]) { const s = clean(bad); assert.equal(s.toy, 'trike'); assert.ok(['auto'].includes(s.set.quality)); } const st = { getItem: () => '{oops', setItem() { throw new Error('full'); } }, s = new Save(st); s.record('meadow', { time: 50, points: 10, place: 1 }, [true, false, false], null); assert.equal(s.stars, 1); });
+test('the save keeps the best of everything', () => { const m = new Map(), st = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }, s = new Save(st); s.record('meadow', { time: 60, points: 900, place: 2 }, [true, false, false], { v: 1, toy: 'kart', time: 60, d: '1 2 3 4 1 1 1 1' }); s.record('meadow', { time: 70, points: 2000, place: 1 }, [false, true, false], { v: 1, toy: 'sofa', time: 70, d: '1' }); const b = new Save(st).of('meadow'); assert.deepEqual([b.time, b.points, b.place, b.stars, b.ghost.toy], [60, 2000, 1, [true, true, false], 'kart']); });
+test('stars and clock', () => { const s = STAGES[0]; assert.deepEqual(starsOf(s, { time: 60, points: 100 }, { time: 59.9, points: 99, stats: { perfect: 3 } }), [true, false, true]); assert.equal(clock(61.239), '1:01.23'); assert.equal(clock(0), '0:00.00'); });

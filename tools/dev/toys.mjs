@@ -1,0 +1,4 @@
+// All vehicles in the garage: CHROME=<browser> node tools/dev/toys.mjs <out folder>
+import { open } from '../../tests/ui/kit.mjs';
+const [out] = process.argv.slice(2), g = await open('desktop'), { p } = g; await p.evaluate(() => { game.garage(); }); await p.waitForFunction(() => game.garageView?.toy);
+for (const [i, id] of (await p.evaluate(async () => (await import('/src/data/toys.js')).TOYS.map((t) => t.id))).entries()) { await p.evaluate(async ([id, i]) => { const { toyOf } = await import('/src/data/toys.js'); await game.garageView.show(toyOf(id), i); game.garageView.spin = 0; game.garageView.yaw = 0.75; document.querySelector('.spec').style.display = document.querySelector('.toys').style.display = 'none'; await new Promise((r) => setTimeout(r, 250)); }, [id, i]); await g.photo(`${out}/toy-${String(i).padStart(2, '0')}${id}.png`); } console.log(g.errors.join('\n')); await g.close();

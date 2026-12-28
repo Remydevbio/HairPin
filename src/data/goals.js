@@ -1,0 +1,5 @@
+/** What a run is judged by. Three stars: the clock, the style, the special task of the stage. */
+const READ = { perfect: (s) => s.perfect, link: (s) => s.link, airspin: (s) => s.airspin ?? 0, spin: (s) => s.spin, clip: (s) => s.clip, slide: (s) => s.slide, shave: (s) => s.shave, back: (s) => s.back, speed: (s) => s.top * 3.6, mult: (s) => s.mult, exit3: (s) => s.exit3, air: (s) => s.air };
+export const goalState = ([what, need], stats, done = false) => { if (what === 'nofall') return { have: stats.hits, need: 0, ok: done && stats.hits === 0, broken: stats.hits > 0 }; const have = READ[what](stats); return { have: Math.min(need, Math.floor(have * 10) / 10), need, ok: have >= need, broken: false }; };
+export const starsOf = (stage, par, result) => [result.time > 0 && result.time <= par.time, result.points >= par.points, goalState(stage.goal, result.stats, true).ok];
+export const clock = (t) => { if (!(t > 0)) return '0:00.00'; const c = Math.floor(t * 100 + 1e-6); return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`; };
