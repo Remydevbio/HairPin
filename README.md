@@ -121,7 +121,7 @@ Each stage has three stars: a time, a score and a stage goal. Stars unlock stage
 | Bathtub | 17 | Back scrub | Cast iron on casters. Shrugs off walls and keeps its speed in a slide. |
 | Street Luge | 23 | Street surf | Flat on your back, feet first. The fastest thing here, if you hold the line. |
 | Sofa | 29 | Beauty pose | Wide, heavy and calm. Slides for ever at big angles. |
-| Snow Tube | 35 | Penguin | Inflatable. Bounces off every wall for free, holds on to nothing. |
+| Snow Tube | 35 | Handstand | Inflatable. Bounces off every wall for free, holds on to nothing. |
 | Giant Skate | 42 | Flamingo | A roller skate for a very large foot. Sharp, quick and unforgiving. |
 
 ## Tests
