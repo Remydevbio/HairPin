@@ -46,6 +46,18 @@ CHROME=<browser> node tools/dev/sheet.mjs <out.jpg> stunt,foot,hang trike,kart 0
 CHROME=<browser> node tools/dev/limbs.mjs [vehicles] [moves]    # limbs that go through the vehicle, hands that miss, boots under the road
 ```
 
+### Vehicles
+
+`tools/blender/toys.py` builds each vehicle and `tools/blender/kitlib.py` holds its helpers: `soft` and `welt` for upholstery, `bucket` for racing seats, `decal` for stickers that follow a surface, `corners` for how much sky every point sees, `slim` for a small file. The name of a Blender material tells the game what the part is: `paint` and `paint2` take the livery, `_cloth` and `_leather` get a woven or grained surface, `plate_*` shows the race number, `sticker_*` a picture from the sticker sheet. All of it is drawn with the one material in `src/render/toy.js`.
+
+```sh
+blender -b -P tools/blender/toys.py -- kart          # one vehicle into public/assets/models, its anchor points into .cache/toys
+python3 tools/blender/pack.py                        # anchor points into src/data/rigs.json
+python3 tools/assets/detail.py                       # cloth, leather and scratches
+CHROME=<browser> node tools/assets/stickers.mjs      # sticker sheet; places in tools/assets/stickers.json
+CHROME=<browser> node tools/dev/sheet.mjs <out.jpg> empty all 0.75,2.6 2.2    # all vehicles without a rider
+```
+
 ## Rivals
 
 Seven bots (`src/sim/bot.js`) drive the same karts with the same inputs as the player. `Run._pace()` keeps each one near its own share (`rankOf`) of the time an ordinary player needs, stored per stage in `pace.js`. That ordinary player is `tools/dev/thumbs.mjs`: two late, slightly wobbly thumbs. Times measured only with bots turned out far too slow, so the target times come from it too.

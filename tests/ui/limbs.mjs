@@ -1,5 +1,7 @@
 /** Everything the rider does, as numbers of a kart. */
 export const MOVES = { seat: {}, left: { steerV: 1, beta: 0 }, slide: { beta: 0.7, against: 0 }, foot: { beta: 0.6, foot: 1, inside: 1 }, dig: { beta: 0.6, foot: 1, dig: 1, inside: 1 }, hang: { beta: 0.6, hang: 1, inside: 1 }, curl: { beta: 2, curl: 1, whirl: 1 }, legs: { beta: 2, curl: -1, whirl: 1 }, tuck: { tuck: 1, rock: 1 }, brake: { brake: 1, rock: -1 }, push1: { rowT: 0.02 }, push2: { rowT: 0.3 }, push3: { rowT: 0.55 }, stunt: { stunt: 1 }, kick: { hitT: 0.2, hitAt: 0.18, hitSide: 1, hitKind: 'kick' }, punch: { hitT: 0.14, hitAt: 0.12, hitSide: 1, hitKind: 'punch' }, hurt: { struckT: 0.16, struckSide: 1 }, bail: { bail: 1 }, cheer: { cheer: 2 } };
+/** Only for pictures: the vehicle alone. */
+export const EMPTY = { empty: 1 };
 /**
  * Puts the rider through every move on every vehicle and looks for limbs that go through it: a line along each limb must not cross the vehicle's surface.
  * Returns a list of { toy, move, what, at, n }: `through` a limb crossing (n: how many of the moments), `reach` a hand that misses what it holds (metres), `under` a boot below the road (metres).
