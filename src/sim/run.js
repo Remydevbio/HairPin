@@ -4,6 +4,7 @@ import { sit } from './body.js';
 import { strike, moveStrike, target, temper, daze } from './strike.js';
 import { Score } from './score.js';
 import { School } from './school.js';
+import { makeCoins, touches } from './coins.js';
 import { rng, hash, clamp, lerp, smooth, wrapPi } from './rng.js';
 import { F_AIR, F_LIP, F_CALM } from './road.js';
 import { TOYS, toyOf } from '../data/toys.js';
@@ -28,7 +29,7 @@ export class Run {
       if (i || bot) { const b = new Bot(k, i ? clamp(base + 0.04 - ((i - 1) * 0.36) / Math.max(1, rivals - 1), 0.15, 1) : skill ?? 0.9, i, this); b.show = i ? r() < 0.5 : show; b.shift = i ? (r() - 0.5) * 1.4 : 0; this.bots[i] = b; }
       if (i) { k.rank = rankOf(stage, i, rivals, level); k.anger = mood() < 0.55 ? 0 : clamp((stage.hard ?? 0.5) * 1.5 - 0.3 + (level - 1) * 0.5, 0, 1) * (level ? 1 : 0); }
     }
-    this.inputs = this.karts.map(newInput); this.me = this.karts[0]; this.score = new Score(this, this.me); this.clips = makeClips(road, stage); this.things = placeThings(road, stage, r); this.log = []; this.jumped = null; this.near = 0; this._ti = 0; this.bumped = []; this.pace = PACE[stage.id]; if (stage.school) this.school = new School(this, lesson);
+    this.inputs = this.karts.map(newInput); this.me = this.karts[0]; this.score = new Score(this, this.me); this.clips = makeClips(road, stage); this.things = placeThings(road, stage, r); this.coins = makeCoins(road, stage, this.things); this.purse = 0; this.log = []; this.jumped = null; this.near = 0; this._ti = 0; this.bumped = []; this.pace = PACE[stage.id]; if (stage.school) this.school = new School(this, lesson);
   }
   say(type, data = {}) { this.log.push({ type, ...data }); this.school?.heard(type, data); if (type === 'strike' && !data.by) this.score.struck(data); }
   /** Rivals steer round solid things. */
@@ -67,7 +68,7 @@ export class Run {
       if (!k.done && k.s >= this.end && !k.fall) { k.done = this.time; this.say(k === me ? 'finish' : 'rival', { slot: i, place: karts.filter((o) => o.done).length }); if (k === me) { this.phase = 'done'; if (k.stunting) this.score.sit(k.stuntT); this.score.close(true); } }
     }
     this.mark = me.done || me.restT > 0.3 ? null : target(me, karts); this._bump(); const order = karts.slice().sort((a, b) => (a.done && b.done ? a.done - b.done : a.done ? -1 : b.done ? 1 : b.s - a.s)); order.forEach((k, i) => { k.was = k.place; k.place = i + 1; }); if (!me.done && !this.school && this.time > 2 && me.place < me.was) for (const o of karts) if (o !== me && o.was < me.was && o.place > me.place && this.time - o.passed > 10) { o.passed = this.time; this.score.add('pass'); }
-    if (!me.done) this._clips(); this.score.step(TICK, me.events); for (const k of karts) { if (k === me) continue; for (const e of k.events) if ((e.type === 'hit' || e.type === 'fall') && k.struckT < 1.6 && k.struckBy === me) { k.struckBy = null; this.score.add('shove'); } k.events.length = 0; }
+    if (!me.done) { this._clips(); this._coins(); } this.score.step(TICK, me.events); for (const k of karts) { if (k === me) continue; for (const e of k.events) if ((e.type === 'hit' || e.type === 'fall') && k.struckT < 1.6 && k.struckBy === me) { k.struckBy = null; this.score.add('shove'); } k.events.length = 0; }
     this.school?.step(TICK);
   }
   useFlow() { const k = this.me; if (k.stun || k.fall || this.score.flow < 0.33) { this.say('empty'); return; } this.score.flow -= 0.33; this.score.bank(0.5); k.boost(1.05, 15); this.say('flow'); }
@@ -96,9 +97,11 @@ export class Run {
   _clips() {
     const k = this.me; for (const c of this.clips) { if (c.hit || c.gone) continue; if (k.s > c.s + (c.len ?? 0) + 1) { c.gone = true; this.score.miss?.(c); continue; } if (k.s < c.s - 0.5) continue; if (k.drifting && !k.air && Math.abs(k.d - c.d) < c.r) { c.hit = this.time; this.score.add(c.tail ? 'tail' : 'clip'); this.say('clip', { id: c.id, tail: c.tail }); } }
   }
+  /** Coins are for the player only. They count when the finish is reached. */
+  _coins() { const k = this.me; if (k.fall || this.phase !== 'go') return; for (const c of this.coins) if (!c.got && touches(k, c)) { c.got = this.time; this.purse += c.v; this.say('coin', { id: c.id, v: c.v, n: this.purse }); } }
   /** Progress down the road, 0..1. */
   get done() { return clamp((this.me.s - START) / (this.end - START), 0, 1); }
-  get result() { return { time: this.me.done, place: this.me.place, points: Math.round(this.score.total), best: Math.round(this.score.bestChain), stats: { ...this.score.stats } }; }
+  get result() { return { time: this.me.done, place: this.me.place, points: Math.round(this.score.total), best: Math.round(this.score.bestChain), coins: this.purse, stats: { ...this.score.stats } }; }
 }
 
 /** Points to clip: the inside of every real bend, and the outside wall where a long one ends. */
