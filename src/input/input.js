@@ -6,7 +6,7 @@ const TAP = 210, SPIN = 0.55;
 
 /**
  * Two floating sticks for thumbs, any gamepad, or a keyboard: all end up as the same two sticks.
- * Left: x steers, up leans forward, down brakes or puts a foot out, up and quickly back pushes. Right: sideways slides, down turns you round, a circle spins you, straight up is the stunt, a quick tap boosts. A quick tap on the left kicks the rival beside you.
+ * Left: x steers, up leans forward, down brakes or puts a foot out, up and quickly back pushes, or in the air flips. Right: sideways slides, down turns you round, a circle spins you, straight up is the stunt, a quick tap boosts. A quick tap on the left kicks the rival beside you.
  */
 export class Input {
   constructor(surface) {
@@ -38,12 +38,13 @@ export class Input {
     const has = (...c) => c.some((x) => keys.has(x)), tx = (has('KeyD') ? 1 : 0) - (has('KeyA') ? 1 : 0), ax = (has('ArrowRight') ? 1 : 0) - (has('ArrowLeft') ? 1 : 0), fine = has('ShiftLeft', 'ShiftRight') ? 0.68 : 1; k.sx += clamp(tx - k.sx, -dt * 7, dt * 7); const goal = ax * fine, grow = Math.sign(goal) === Math.sign(k.dx) || !k.dx ? (Math.abs(k.dx) < 0.5 ? 7 : 1.25) : 12; k.dx += clamp(goal - k.dx, -dt * (goal ? grow : 9), dt * (goal ? grow : 9)); k.dy += clamp((has('ArrowDown') ? -1 : has('ArrowUp') ? 1 : 0) - k.dy, -dt * 12, dt * 12);
     sx = k.sx; k.sy = has('KeyS') ? (k.sy > -0.7 ? -0.7 : Math.max(-1, k.sy - dt * 1.1)) : has('KeyW') ? 1 : 0; sy = k.sy; dx = k.dx; dy = k.dy; if (dy < -0.5) dx *= 0.35; if (k.spin > 0) { k.spin = Math.max(0, k.spin - dt * (sy > 0 ? 1.4 : sy < 0 ? 0.72 : 1)); const a = (1 - k.spin / SPIN) * 2 * Math.PI * k.way; dx = k.spin ? Math.sin(a) : 0; dy = k.spin ? Math.cos(a) : 0; if (!k.spin) k.dx = 0; }
     if (p) { const [lx, ly] = dead(p.axes[0], p.axes[1], 0.12), [rx, ry] = dead(p.axes[2] ?? 0, p.axes[3] ?? 0, 0.12), lt = p.buttons[6]?.value ?? 0; if (Math.hypot(lx, ly) + Math.hypot(rx, ry) + lt > 0.2) this._use('pad'); if (this.device === 'pad') { sx = lx; sy = Math.abs(ly) > 0.35 ? -ly : 0; if (lt > 0.1) sy = -lt; dx = rx; dy = -ry; } }
-    const { L, R } = this.sticks, r = this.radius; if (L) { [sx, sy] = dead((L.x - L.x0) / r, (L.y0 - L.y) / r); if (Math.abs(sy) < 0.45) sy = 0; if (this._flick(L, r, dt)) sy = Math.min(sy, -0.6); } if (R) [dx, dy] = dead((R.x - R.x0) / r, (R.y0 - R.y) / r, REST); const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+    const { L, R } = this.sticks, r = this.radius; if (L) { [sx, sy] = dead((L.x - L.x0) / r, (L.y0 - L.y) / r); if (Math.abs(sy) < 0.45) sy = 0; const f = this._flick(L, r, dt); if (f) sy = f < 0 ? Math.min(sy, f) : Math.max(sy, f); } if (R) [dx, dy] = dead((R.x - R.x0) / r, (R.y0 - R.y) / r, REST); const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
     o.steer = clamp(Math.sign(sx) * Math.abs(sx) ** 1.35, -1, 1); o.lean = clamp(sy, -1, 1); o.dx = dx; o.dy = dy; o.boost = this.boosts > 0; o.kick = this.kicks > 0; this.boosts = this.kicks = 0; return o;
   }
-  /** A quick stroke back from a forward lean is a short pull, even if the thumb stops in the middle. The stick itself stays where it is. */
+  /** A quick stroke back from a forward lean is a short pull, even if the thumb stops in the middle; the other way round, a short push. The stick itself stays where it is. */
   _flick(L, r, dt) {
-    const y = (L.y0 - L.y) / r; L.pull = Math.max(0, (L.pull ?? 0) - dt); L.hi = Math.max(y, (L.hi ?? 0) - dt * 1.5); if (L.hi > 0.5 && y < 0.42 && y < L.hi - 0.55) { L.hi = y; L.pull = 0.05; } return L.pull > 0;
+    const y = (L.y0 - L.y) / r; L.pull = Math.max(0, (L.pull ?? 0) - dt); L.hi = Math.max(y, (L.hi ?? 0) - dt * 1.5); if (L.hi > 0.5 && y < 0.42 && y < L.hi - 0.55) { L.hi = y; L.pull = 0.05; L.push = 0; }
+    L.push = Math.max(0, (L.push ?? 0) - dt); L.lo = Math.min(y, (L.lo ?? 0) + dt * 1.5); if (L.lo < -0.5 && y > -0.3 && y > L.lo + 0.7) { L.lo = y; L.push = 0.05; L.pull = 0; } return L.pull > 0 ? -0.6 : L.push > 0 ? 0.6 : 0;
   }
   rumble(strong, ms = 120) { try { this._pad()?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(strong * 0.7, 0, 1) }); if (this.device === 'touch' && strong > 0.45) navigator.vibrate?.(Math.round(ms * 0.3)); } catch { /* no motor */ } }
 }

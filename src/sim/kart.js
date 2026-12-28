@@ -2,6 +2,8 @@ import { clamp, lerp, smooth, wrapPi } from './rng.js';
 import { newFrame, newSpot, F_LIP } from './road.js';
 import { newBody, moveBody, fallOff, sit } from './body.js';
 import { newStrike } from './strike.js';
+import { newFlip, moveFlip, landFlip } from './flip.js';
+import { lift } from './ramps.js';
 
 export const TICK = 1 / 120, G = 14;            // gravity is a little stronger than real, so jumps and slopes feel quick
 const DEG = Math.PI / 180, TAU = Math.PI * 2;
@@ -47,7 +49,7 @@ export class Kart {
     this.road = road; this.toy = toy; this.slot = slot; this.f = newFrame(); this.q = newSpot(); this.f2 = newFrame(); this.q2 = newSpot(); this.loc = [0, 0, 0]; this.events = []; this.feel(1); this.reset(6, 0);
   }
   reset(s, d, V = 0) {
-    Object.assign(this, { s, d, V, chi: 0, beta: 0, w: 0, want: 0, air: false, airT: 0, h: 0, load: 1, stun: 0, fall: 0, boostT: 0, boostA: 0, sling: false, charge: 0, match: 0, drifting: false, driftT: 0, driftDir: 0, back: false, spun: 0, scrape: 0, off: false, steerV: 0, tuck: 0, brake: 0, ideal: 0, lastSide: 0, sideT: 9, wob: 0, slipT: 0, heldT: 0, squeal: 0, surf: null, ...newBody(), ...newStrike() });
+    Object.assign(this, { s, d, V, chi: 0, beta: 0, w: 0, want: 0, air: false, airT: 0, h: 0, load: 1, stun: 0, fall: 0, boostT: 0, boostA: 0, sling: false, charge: 0, match: 0, drifting: false, driftT: 0, driftDir: 0, back: false, spun: 0, scrape: 0, off: false, steerV: 0, tuck: 0, brake: 0, ideal: 0, lastSide: 0, sideT: 9, wob: 0, slipT: 0, heldT: 0, squeal: 0, surf: null, up: null, nose: 0, ...newBody(), ...newStrike(), ...newFlip() });
     this.p = [0, 0, 0]; this.v = [0, 0, 0]; this.N = [0, 1, 0]; this.F = [0, 0, -1]; this._place();
   }
   /** How the right stick answers the player's thumb: 0 calm, 1 sharp. */
@@ -62,7 +64,7 @@ export class Kart {
 
   step(inp, dt = TICK) {
     const { road, toy } = this; this.airT = this.air ? this.airT + dt : 0; this.stun = Math.max(0, this.stun - dt); this.wob = Math.max(0, this.wob - dt); this.sideT += dt; this.scrape = 0;
-    const live = this.stun > 0 || this.bail > 0.3 ? 0 : 1, rate = 1 - Math.exp(-dt * 11), { tuck, brake } = moveBody(this, inp, dt, live);
+    const live = this.stun > 0 || this.bail > 0.3 ? 0 : 1, rate = 1 - Math.exp(-dt * 11), { tuck, brake } = moveBody(this, inp, dt, live); moveFlip(this, inp, dt, live);
     this.steerV += (clamp(inp.steer, -1, 1) * (this.stun > 0 ? 0 : this.bail > 0 ? 0.55 : 1) - this.steerV) * rate; this.tuck += (tuck - this.tuck) * rate * 0.6; this.brake += (brake - this.brake) * rate;
     if (this.fall > 0) return this._falling(dt);
     this._yaw(inp, dt, live);
@@ -88,7 +90,7 @@ export class Kart {
     // how hard the ground pushes back: slope, dips, crests, and the curve of a slide wall
     const curved = f.curl > 1e-4 && Math.abs(this.d) > f.flat ? f.curl : 0;
     let load = G * q.N[1] + f.kv * vs * sdot * cphi + vd * vd * curved - f.k * vs * sdot * Math.sin(q.phi); this.load = clamp(load / G, 0, 3);
-    if (load < -0.4 && this.V > 9 && !curved) return this._launch(0);
+    if (load < -0.4 && this.V > 9 && !curved && !this.up) return this._launch(0);
     const surf = (this.surf = road.surfAt(this.s, this.d)); this.off = surf.drag > 1;
     const hold = surf.grip * toy.grip * this.load ** 0.8, b = wrapPi(this.beta), ab = Math.abs(b), V = this.V, slow = smooth(2, 9, V);
     // drift pull, less of it when steering the other way, plain steering, and a little help to follow the road
@@ -109,10 +111,18 @@ export class Kart {
     const before = this.chi; this.V = Math.hypot(vs, vd); this.chi = this.V > 0.4 ? Math.atan2(vd, vs) : 0;
     if (this.V < 5) this.beta = lerp(this.beta - wrapPi(this.chi - before), this.beta, smooth(1, 5, this.V)) ;
     const s0 = this.s; this.s += sdot * dt; this.d += vd * dt; this._charge(dt, ab, b, kg, hold, surf);
-    this._edges(vs, vd, dt);
+    this._edges(vs, vd, dt); if (!this.up) this.nose *= 1 - Math.min(1, dt * 12); if (road.ramps?.length && !this.air && this._ramp(s0, dt)) return;
     if (road.has(s0, F_LIP) && Math.round(this.s) > Math.round(s0) && this.V > 6) return this._launch(1);
   }
 
+  /** On a wooden ramp, or against the side of one. True when it ends and the kart flies. */
+  _ramp(s0, dt) {
+    let r = this.up; if (!r) for (const q of this.road.ramps) {
+      if (this.s < q.s || this.s > q.s + q.len) continue; const off = this.d - q.d, side = Math.sign(off) || 1, need = q.w + this.toy.wide / 2 - Math.abs(off); if (s0 < q.s && Math.abs(off) < q.w + 0.3) { r = q; break; }
+      if (need > 0) { this.d += side * Math.min(need, dt * 7); this.scrape = 0.3; this.scrapeSide = -side; const vn = -this.V * Math.sin(this.chi) * side; if (vn > 0) { if (vn > 1.2) this.emit('touch', { hard: vn, side: -side }); this.chi *= 0.2; } }
+    }
+    if (!r) return false; const u = Math.min(1, (this.s - r.s) / r.len); this.up = r; this.h = r.h * u * u; this.nose = Math.atan((2 * r.h * u) / r.len); if (u < 1 && Math.abs(this.d - r.d) < r.w + 0.45) return false; this._launch(0); return true;
+  }
   /** The angle this bend wants at this speed, how close we are to it, and the slingshot it earns. */
   _charge(dt, ab, b, kg, hold, surf) {
     const { road, toy } = this, ahead = road.at(this.s + 4 + this.V * 0.22, this.f2), need = this.V * this.V * ahead.k * Math.cos(this.q.phi);
@@ -158,18 +168,18 @@ export class Kart {
     const { f, q } = this; this.road.at(this.s, f); this.road.spot(f, this.d, q); const c = Math.cos(this.chi) * this.V, s = Math.sin(this.chi) * this.V;
     for (let i = 0; i < 3; i++) { this.p[i] = q.p[i]; this.v[i] = f.T[i] * c + q.B[i] * s; }
   }
-  _launch(lip) { this.minS = 0; if (lip) { let i = Math.round(this.s); while (i > 0 && !this.road.has(i, F_LIP)) i--; this.s = i; this._world(); this.s = this.minS = i + 1; } else this._world(); this.air = true; this.airT = 0; this.airFrom = this.beta; this.lip = lip; this.drifting = false; this.emit('launch', { lip, V: this.V }); }
+  _launch(lip) { this.minS = 0; if (lip) { let i = Math.round(this.s); while (i > 0 && !this.road.has(i, F_LIP)) i--; this.s = i; this._world(); this.s = this.minS = i + 1; } else this._world(); const ramp = !!this.up; if (ramp) { const { T } = this.f, { N } = this.q, vT = this.V * Math.cos(this.chi), up = Math.min(lift(this.V, this.up), vT * Math.sin(this.nose)); for (let i = 0; i < 3; i++) { this.p[i] += N[i] * this.h; this.v[i] += N[i] * up - T[i] * vT * (1 - Math.cos(this.nose)); } this.up = null; } this.air = true; this.airT = 0; this.airFrom = this.beta; this.lip = lip; this.drifting = false; this.emit('launch', { lip, V: this.V, ramp }); }
   _fly(dt) {
     const { road, v, p } = this; v[1] -= G * dt; const V = Math.hypot(...v), k = 1 - this.toy.drag * 0.8 * V * dt; for (let i = 0; i < 3; i++) { v[i] *= k; p[i] += v[i] * dt; }
     road.find(p, this.s, this.loc); if (this.loc[0] < this.minS) { this.loc[0] = this.minS; this.loc[2] = Math.max(0.01, this.loc[2]); } this.s = this.loc[0]; this.d = this.loc[1]; this.h = this.loc[2]; road.at(this.s, this.f); road.spot(this.f, this.d, this.q);
     const { T } = this.f, { B, N } = this.q, dot = (a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2]; let vs = dot(T), vd = dot(B); const vn = dot(N);
     // thumbs still matter in the air, just a little
-    const push = this.steerV * 4 * dt; for (let i = 0; i < 3; i++) v[i] += B[i] * push; this.chi = Math.atan2(vd, vs);
+    this.nose *= 1 - Math.min(1, dt * 2.4); const push = this.steerV * 4 * dt; for (let i = 0; i < 3; i++) v[i] += B[i] * push; this.chi = Math.atan2(vd, vs);
     const side = this.d < 0 ? -1 : 1, edge = road.edgeAt(this.s, side), room = road.room(this.f, side) - this.toy.wide / 2;
     if (this.h < 1.4 && edge.solid && Math.abs(this.d) > room && vd * side > 0) { for (let i = 0; i < 3; i++) { p[i] -= B[i] * side * (Math.abs(this.d) - room); v[i] -= B[i] * vd * 1.2; } this.emit('touch', { hard: vd * side, side }); }
     if (this.h > 0 || (vn > 0 && this.h > -0.3)) return; if (this.h < -2.5 && Math.abs(this.d) > room + 1) { this.fall = 1e-6; this.emit('fall'); return; }
     this.air = false; this.h = 0; this.V = Math.hypot(vs, vd); this.chi = Math.atan2(vd, vs); const thump = -vn; if (thump > 9) this.V *= 0.94; if (thump > 12) fallOff(this);
-    this.emit('land', { t: this.airT, thump, turn: Math.abs(this.beta - this.airFrom), slide: Math.abs(wrapPi(this.beta)) }); this.sideT = 9;
+    const turn = Math.abs(this.beta - this.airFrom); this.emit('land', { t: this.airT, thump, turn, slide: Math.abs(wrapPi(this.beta)) }); this.sideT = 9; landFlip(this, turn);
   }
   _falling(dt) { this.fall += dt; const { v, p } = this; v[1] -= G * dt; for (let i = 0; i < 3; i++) p[i] += v[i] * dt; this.beta += this.w * dt; if (this.fall > 1.1) this.respawn(); }
   respawn() { let s = Math.max(4, this.s - 14); while (s > 4 && (this.road.has(s, F_LIP) || this.road.flags[Math.round(s)] & 2)) s -= 4; this.reset(s, 0, 9); this.emit('back'); }
@@ -182,8 +192,8 @@ export class Kart {
   }
   /** Pose in space, for drawing and for distances between karts. */
   _place() {
-    const { road, f, q, p, N, F } = this; if (!this.air) { road.at(this.s, f); road.spot(f, this.d, q); for (let i = 0; i < 3; i++) p[i] = q.p[i]; }
-    const h = this.chi + this.beta, c = Math.cos(h), s = Math.sin(h); for (let i = 0; i < 3; i++) { N[i] = q.N[i]; F[i] = f.T[i] * c + q.B[i] * s; }
+    const { road, f, q, p, N, F } = this; if (!this.air) { road.at(this.s, f); road.spot(f, this.d, q); for (let i = 0; i < 3; i++) p[i] = q.p[i] + (this.up ? q.N[i] * this.h : 0); }
+    const h = this.chi + this.beta, c = Math.cos(h), s = Math.sin(h), cn = Math.cos(this.nose), sn = Math.sin(this.nose); for (let i = 0; i < 3; i++) { const T = f.T[i] * cn + q.N[i] * sn; N[i] = q.N[i] * cn - f.T[i] * sn; F[i] = T * c + q.B[i] * s; }
   }
 }
 const live = (k) => (k.stun > 0 ? 0 : 1);

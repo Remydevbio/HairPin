@@ -37,6 +37,8 @@ function _stunt(k, inp, dt, ab, on, live) {
 export function sit(k, clean) { if (!k.stunting) return; k.stunting = false; k.emit('sit', { t: k.stuntT, clean }); }
 /** Hit something in the middle of a stunt: off the seat, holding on with both hands. */
 export function fallOff(k) { if (!(k.stunting || k.stunt > 0.35)) return false; k.stunting = false; k.stunt = 0; k.bail = BAIL; k.V *= 0.78; k.emit('bail'); return true; }
+/** Came down on the side or on the head. */
+export function crash(k) { k.stunting = false; k.stunt = 0; k.bail = BAIL; k.V *= 0.6; k.charge = 0; k.emit('bail'); k.emit('hit', { hard: 9.4, side: 0, bail: true }); }
 
 /** Forward long enough, then back fast. In rhythm every push is a little stronger; hurried ones give nothing. */
 function _push(k, lean, slide, on, dt) {

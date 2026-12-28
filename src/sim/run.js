@@ -5,6 +5,7 @@ import { strike, moveStrike, target, temper, daze } from './strike.js';
 import { Score } from './score.js';
 import { School } from './school.js';
 import { makeCoins, touches } from './coins.js';
+import { makeRamps } from './ramps.js';
 import { rng, hash, clamp, lerp, smooth, wrapPi } from './rng.js';
 import { F_AIR, F_LIP, F_CALM } from './road.js';
 import { TOYS, toyOf } from '../data/toys.js';
@@ -20,7 +21,7 @@ export const THINGS = { cone: { r: 0.28, h: 0.7 }, barrel: { r: 0.42, h: 0.95 },
 /** One descent: karts, bends to clip, things in the way, clock and points. No drawing, no DOM: the same inputs always give the same run. */
 export class Run {
   constructor({ stage, toy = 'trike', rivals = RIVALS, seed = 1, skill = null, assist = 0.25, drift = 1, level = 1, bot = false, show = false, lesson = 0 }) {
-    this.stage = stage; const road = (this.road = stage.road()); road.verge = stage.verge ?? 'grass'; this.seed = seed; this.time = -COUNT; this.tick = 0; this.phase = 'count'; this.end = road.n - 78; const r = rng(hash(stage.id) ^ seed);
+    this.stage = stage; const road = (this.road = stage.road()); road.verge = stage.verge ?? 'grass'; road.ramps ??= makeRamps(road, stage); this.seed = seed; this.time = -COUNT; this.tick = 0; this.phase = 'count'; this.end = road.n - 78; const r = rng(hash(stage.id) ^ seed);
     const pick = TOYS.filter((t) => t.id !== toy), names = NAMES.slice(); const base = skill ?? stage.skill ?? 0.7;
     this.karts = []; this.bots = []; const mood = rng(hash(stage.id + 'mood') ^ (seed * 7919));
     for (let i = 0; i <= rivals; i++) {
@@ -32,9 +33,10 @@ export class Run {
     this.inputs = this.karts.map(newInput); this.me = this.karts[0]; this.score = new Score(this, this.me); this.clips = makeClips(road, stage); this.things = placeThings(road, stage, r); this.coins = makeCoins(road, stage, this.things); this.purse = 0; this.log = []; this.jumped = null; this.near = 0; this._ti = 0; this.bumped = []; this.pace = PACE[stage.id]; if (stage.school) this.school = new School(this, lesson);
   }
   say(type, data = {}) { this.log.push({ type, ...data }); this.school?.heard(type, data); if (type === 'strike' && !data.by) this.score.struck(data); }
-  /** Rivals steer round solid things. */
+  /** Rivals steer round solid things and ramps. Those who like to show off take the ramp. */
   dodge(k) {
-    const ahead = 9 + k.V * 0.9; for (const t of this.things) { if (!t.solid || t.gone || t.s < k.s - 1 || t.s > k.s + ahead) continue; const need = t.r + 0.95; if (Math.abs(k.d - t.d) < need + 0.4 || Math.sign(k.d - t.d) !== t.way) return t.d + t.way * (need + 0.6); } return 0;
+    const ahead = 9 + k.V * 0.9; for (const t of this.things) { if (!t.solid || t.gone || t.s < k.s - 1 || t.s > k.s + ahead) continue; const need = t.r + 0.95; if (Math.abs(k.d - t.d) < need + 0.4 || Math.sign(k.d - t.d) !== t.way) return t.d + t.way * (need + 0.6); }
+    for (const r of this.road.ramps) { if (r.s < k.s - r.len || r.s > k.s + ahead * 1.4) continue; if (this.bots[k.slot]?.show) return r.d; const way = -Math.sign(r.d) || 1, need = r.w + k.toy.wide / 2 + 0.35; if ((k.d - r.d) * way < need + 0.3) return r.d + way * (need + 0.4); } return 0;
   }
   /**
    * Every rival has a finishing time in mind (`rank`, as a share of the time an ordinary player needs) and is helped along or held back a little to keep to it, whatever it sits on.
@@ -121,6 +123,7 @@ function placeThings(road, stage, r) {
       for (let g = 0; g < group; g++) out.push({ id: out.length, kind, s: s + g * 2.2, d: d * (1 - g * 0.03), r: spec.r, long: spec.long, h: spec.h, solid: !!spec.solid, way: -Math.sign(d) || 1, yaw: spec.long ? (r() - 0.5) * 0.12 : r() * 6.28, seed: r(), gone: 0, near: 0 }); n -= group;
     }
   }
+  for (const q of road.ramps) for (let i = out.length - 1; i >= 0; i--) { const t = out[i]; if (t.s > q.s - 12 && t.s < q.s + q.len + 46 && Math.abs(t.d - q.d) < q.w + t.r + 1) out.splice(i, 1); } out.forEach((t, i) => { t.id = i; }); // run-up and landing stay free
   const last = road.n - 5; if (road.curl[last] < 0.02) for (let d = -road.hw[last] + 0.7; d < road.hw[last] - 0.4; d += 1.35) out.push({ id: out.length, kind: 'bale', s: last, d, r: THINGS.bale.r, h: THINGS.bale.h, solid: false, way: 1, yaw: 1.57, seed: r(), gone: 0, near: 0 }); // the road ends at a row of straw
   return out;
 }

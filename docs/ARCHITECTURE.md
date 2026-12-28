@@ -64,6 +64,12 @@ Seven bots (`src/sim/bot.js`) drive the same karts with the same inputs as the p
 
 `src/sim/strike.js` has the kick and the punch: who is in reach, what a hit does, and when an angry rival hits back.
 
+## Flips and ramps
+
+`src/sim/flip.js` reads the gesture of the left stick and turns the kart: `flip` is the angle now, `flipTo` where it is going. A stroke in the opposite direction while a flip runs is the thumb on its way back and does nothing. Up to 0.22 s before the take-off a stroke counts too, but there it is also a push, so it only becomes a flip when there is air enough for all of it. `airLeft()` works that out by flying ahead; the steering help may turn up to 30 % faster if time is short. `landFlip()` judges the landing: up to 37 degrees off is clean, up to 75 rough, beyond that `crash()`. The turn about the vertical (`beta`, right stick) goes on independently, and `RunView._flip()` puts both together for the picture. The physics of the flight do not change.
+
+`src/sim/ramps.js` finds places for wooden ramps on roads without a real jump: straight enough before and behind, and somebody 40 % slower or 35 % faster than usual still lands on the road. Rivals who like to show off use them, the others steer round. `src/render/ramps.js` draws them.
+
 ## Coins
 
 `src/sim/coins.js` lays them out from the shape of the road, the same way every time: `flight()` follows an ordinary player off a jump, in pipes they climb the wall as you do. About 55 coins are on offer per run; somebody who ignores them gets 10, somebody who tries 20 to 35. Prices in the shop build on that. `Run` counts them (`run.purse`), `Save.earn()` keeps them at the finish, `src/render/coins.js` draws them.

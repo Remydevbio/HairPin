@@ -45,6 +45,6 @@ export class School {
     const { run, bot } = this, { me } = run, o = run.karts[1], kind = this.lesson.coach; if (o.fall || o.air || o.done) return;
     if (kind === 'beside') { if (o.slowT <= 0) o.V = Math.max(4, o.V + clamp((me.s + 0.3 - o.s) * 2.5 + (me.V - o.V) * 3, -9, 11) * dt); return; }
     const off = me.s + AHEAD - o.s; if (off > 40) { o.reset(me.s + AHEAD, 0, me.V); return; } if (o.V > 6) o.V += clamp(off / 8, -1, 1) * 6 * dt;
-    if (kind === 'spin' || kind === 'stunt') { bot.show = true; bot.turn = kind === 'spin'; if (bot.wait > 2.4) bot.wait = 2.4; } else bot.show = false;
+    if (kind === 'flip') { bot.show = true; bot.wait = 9; } else if (kind === 'spin' || kind === 'stunt') { bot.show = true; bot.turn = kind === 'spin'; if (bot.wait > 2.4) bot.wait = 2.4; } else bot.show = false;
   }
 }

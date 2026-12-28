@@ -1,6 +1,7 @@
 import { rng, hash, clamp, lerp } from './rng.js';
 import { newFrame, newSpot, F_AIR, F_LIP, F_CALM } from './road.js';
 import { PACE } from '../data/pace.js';
+import { lift } from './ramps.js';
 
 const FALL = 14, STEP = 2.7;                    // gravity as in kart.js; metres between two coins of a row
 export const BIG = 5, HIGH = 0.62;              // what a big coin counts; how high coins hover
@@ -8,9 +9,9 @@ export const BIG = 5, HIGH = 0.62;              // what a big coin counts; how h
 /** Speed of an ordinary player at `s`, from the times stored for the rivals. */
 export function usualSpeed(stage, road, s) { const P = PACE[stage.id]; if (!P) return 20; const n = P.line.length - 1, x = clamp((s - 8) / (road.n - 86), 0, 1) * 1000; let i = 0; while (i < n - 1 && P.line[i + 1] < x) i++; const j = Math.min(n, i + 2), h = Math.max(0, i - 1); return clamp((((P.line[j] - P.line[h]) / 1000) * (road.n - 86)) / (((j - h) / n) * P.time), 12, 38); }
 
-/** Where somebody flies who leaves the road at `s` with speed V, and `up` m/s more than the slope gives: [s, d, height, time], every tenth of a second. */
-export function flight(road, s, d, V, up = 0) {
-  const f = newFrame(), q = newSpot(), at = [0, 0, 0], out = []; road.at(s, f); road.spot(f, d, q); const p = q.p.slice(), v = f.T.map((t, i) => t * V + q.N[i] * up); let from = s + 0.5;
+/** Where somebody flies who leaves the road at `s` (or a ramp `high` metres above it) with speed V, and `up` m/s more than the slope gives: [s, d, height, time], every tenth of a second. */
+export function flight(road, s, d, V, up = 0, high = 0) {
+  const f = newFrame(), q = newSpot(), at = [0, 0, 0], out = []; road.at(s, f); road.spot(f, d, q); const p = q.p.map((x, i) => x + q.N[i] * high), v = f.T.map((t, i) => t * V + q.N[i] * up); let from = s + 0.5;
   for (let t = 0.05; t < 4; t += 0.05) { v[1] -= FALL * 0.05; for (let i = 0; i < 3; i++) p[i] += v[i] * 0.05; road.find(p, from, at); from = Math.max(from, at[0]); if (at[2] <= 0) break; if (Math.round(t * 20) % 2 === 0) out.push([from, at[1], at[2], t]); } return out;
 }
 
@@ -23,6 +24,7 @@ export function makeCoins(road, stage, things = []) {
   const rim = (s, gap) => { const i = clamp(Math.round(s), 0, road.n - 1); return road.curl[i] > 0.02 ? Math.min(road.hw[i] - gap, road.flat[i] + 1 / road.curl[i] * 0.75) : road.hw[i] - gap; }, add = (list, hard = 0) => { list = list.filter(([s, , h]) => h || ground(s)); if (list.length < 3) return false; const a = Math.min(...list.map((c) => c[0])), b = Math.max(...list.map((c) => c[0])); if (near(a, b)) return false; groups.push({ a, b, list, hard }); return true; };
   // jumps first: an arc along the flight of an ordinary player, the big one at its top
   for (let i = 1; i < road.n; i++) if (road.has(i, F_LIP) && !road.has(i - 1, F_LIP)) { const way = flight(road, i, 0, usualSpeed(stage, road, i)), n = way.length; if (n < 5) continue; const pick = (n > 8 ? [0.18, 0.38, 0.58, 0.78] : [0.25, 0.5, 0.75]).map((u) => way[Math.round(u * (n - 1))]), top = way.reduce((a, b) => (b[2] > a[2] ? b : a)); add(pick.map(([s, d, h]) => [s, d, h + HIGH, Math.abs(s - top[0]) < 2.5 && n > 8 ? BIG : 1]), 9); }
+  for (const q of road.ramps ?? []) { const V = usualSpeed(stage, road, q.s), way = flight(road, q.s + q.len, q.d, V * 0.95, lift(V, q), q.h), n = way.length, top = way.reduce((a, b) => (b[2] > a[2] ? b : a)); if (n > 4) add([0.22, 0.42, 0.62, 0.82].map((u) => way[Math.round(u * (n - 1))]).map(([s, d, h]) => [s, d, h + HIGH, Math.abs(s - top[0]) < 2 ? BIG : 1]), 9); }
   for (const c of road.corners) {
     if (c.angle < 0.5) continue; const row = (from, n, side) => Array.from({ length: n }, (_, i) => { const s = from + i * STEP, u = i / (n - 1); return [s, side(s, u), 0, 1]; }), x = r(), tight = c.angle > 1.7;
     if (road.curl[c.apex] > 0.02) { // in a pipe the bend carries you up the outer wall: along that way, the last one higher up

@@ -1,6 +1,7 @@
 import { clamp, smooth, wrapPi } from './rng.js';
 import { angleFor, stickFor } from './kart.js';
 import { newFrame, newSpot, F_AIR, F_LIP } from './road.js';
+import { airLeft, flipTime } from './flip.js';
 
 /** Racing line (metres right of the middle) and the fastest sensible speed, for every metre of a road. */
 export function planLine(road) {
@@ -21,9 +22,11 @@ export class Bot {
   vmax(i) { // what the bend allows with a full slide
     const { kart, plan } = this, { road, toy } = kart, n = road.n; i = clamp(i, 0, n - 1); const g = road.surfAt(i, 0).grip, a = (20.5 * toy.drift + 6) * g * (0.66 + 0.3 * this.skill) * (1 + 0.9 * (this.hurry ?? 0)), curl = road.curl[i]; const soft = this.soft ??= road.edgeAt(60, 1).soft ? 1.7 : 1; return Math.sqrt((curl > 0.02 ? 70 : a * soft) / Math.max(0.003, Math.abs(plan.k[i])));
   }
+  /** With enough air under the wheels: a flip, sometimes with a turn. Up, down, done. */
+  _flip(k, inp) { if (!this.flipT) { this.jumps = (this.jumps ?? this.seed) + 1; const left = airLeft(k), a = 2 * Math.PI; this.flipT = left > flipTime(a) + 0.12 ? (left > flipTime(2 * a) + 0.15 ? 2 : 1) : -1; this.flipD = this.jumps % 3 ? 1 : -1; } if (this.flipT > 0) { const u = k.airT * 60; inp.lean = u < 6 ? this.flipD : u < 12 ? -this.flipD : this.flipT > 1 && u < 18 ? this.flipD : this.flipT > 1 && u < 24 ? -this.flipD : 0; } }
   drive(inp, dt) {
     const { kart: k, plan } = this, { road, toy } = k, V = k.speed; this.t += dt; inp.boost = false;
-    if (k.air) { inp.dx += -inp.dx * Math.min(1, dt * 8); inp.dy = 0; inp.steer = clamp(-k.d * 0.1, -0.5, 0.5); return inp; }
+    if (k.air) { inp.dx += -inp.dx * Math.min(1, dt * 8); inp.dy = 0; inp.steer = clamp(-k.d * 0.1, -0.5, 0.5); if (this.show && this.race) this._flip(k, inp); return inp; } this.flipT = 0;
     const look = 5 + V * (0.36 - 0.06 * this.skill), i = Math.round(k.s + look); road.at(k.s + look, this.f); let d = plan.line[clamp(i, 0, road.n - 1)] + Math.sin(this.t * 0.6 + this.seed) * 0.5 * (1 - this.skill) + (this.shift ?? 0);
     const dodge = this.race?.dodge?.(k); if (dodge) d = dodge; else if (this.race?.pass) d = this.race.pass(k, d); const lim = this.f.hw - 0.8; road.spot(this.f, clamp(d, -lim, lim), this.q);
     const h = k.chi, F = k.f, Q = k.q; let along = 0, side = 0; for (let c = 0; c < 3; c++) { const r = this.q.p[c] - k.p[c], t = F.T[c], b = Q.B[c]; along += r * (t * Math.cos(h) + b * Math.sin(h)); side += r * (b * Math.cos(h) - t * Math.sin(h)); }
