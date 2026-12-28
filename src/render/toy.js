@@ -1,26 +1,27 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { screenCoordinate, attribute, uniform, vec2, vec3, float, mix, smoothstep, step, abs, fract, max, uv, texture, normalMap, positionGeometry, positionLocal, normalLocal, normalView, positionViewDirection, dot, clamp, time, sin, min, normalize, dFdx, dFdy, transformNormalToView, faceDirection } from 'three/tsl';
+import { screenCoordinate, attribute, uniform, vec2, vec3, vec4, float, mix, smoothstep, step, abs, fract, max, uv, texture, normalMap, positionGeometry, positionLocal, normalLocal, normalView, positionViewDirection, dot, clamp, time, sin, min, normalize, dFdx, dFdy, transformNormalToView, faceDirection } from 'three/tsl';
 import { loadTex, dropTex, phys, sharp, vnoise } from './lib.js';
 import RIGS from '../data/rigs.json';
 import { clamp as cl, smooth, wrapPi } from '../sim/rng.js';
 import { newPose, moveRider } from './poses.js';
 import { Rider } from './rider.js';
 import { wareOf } from '../data/shop.js';
+import { placesOf, boardsOf, setSpots, lay } from './decals.js';
 
 const files = new Map(), gltf = (n) => files.get(n) ?? files.set(n, new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/models/${n}.glb`)).get(n);
 /** Two paints per vehicle; suits follow them. */
 export const LIVERIES = [['#e8420c', '#f6f1e4'], ['#1464c8', '#f4c20d'], ['#16a37a', '#11261f'], ['#f2b705', '#1a1a1c'], ['#c2185b', '#f5e9ef'], ['#6d3fd1', '#c9f031'], ['#f4f1ea', '#d61f26'], ['#101318', '#ff7a1a'], ['#7fd0e8', '#153a5b'], ['#3a5a2a', '#e9d8a6']];
 
 /** All pieces of one moving part in a single mesh. What a corner is made of travels with it: tone (colour, paint 1 / second paint 2 / shoe 3), pbr (roughness, metal, glow, 1 cloth / 2 leather / 3 rubber), mark (place in the picture, 1 race number / 2 sticker / 3 cloth in the wind with how much it moves, open sky). */
-function weld(node) {
+function weld(node, id) {
   const pos = [], nor = [], col = [], pbr = [], mark = [], idx = [], at = node.position.clone(); node.traverse((m) => {
     if (!m.isMesh) return; const { position: P, normal: N, uv: U, _ao: O } = m.geometry.attributes, o = pos.length / 3, M = m.material, c = M.color, e = M.emissiveIntensity * Math.max(M.emissive.r, M.emissive.g, M.emissive.b), [a, b] = M.name.split('_'), type = a === 'plate' ? 1 : a === 'sticker' ? 2 : M.name.endsWith('_flow') ? 3 : 0, kind = { paint: 1, paint2: 2, shoe: 3 }[type % 3 ? b : a] ?? 0, made = b === 'cloth' ? 1 : b === 'leather' ? 2 : /rubber|sleeve/.test(a) ? 3 : 0;
     for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r, c.g, c.b, kind); pbr.push(M.roughness, M.metalness, e, made); mark.push(type ? U.getX(i) : 0, type ? U.getY(i) : 0, type, O ? O.getX(i) : 1); } for (const i of m.geometry.index.array) idx.push(i + o);
   });
-  const g = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', pos, 3], ['normal', nor, 3], ['tone', col, 4], ['pbr', pbr, 4], ['mark', mark, 4]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); g.setIndex(idx); g.computeBoundingSphere(); g.userData.shared = true; return { g, at };
+  const spot = lay({ pos, nor, col, pbr, mark }, idx, id ? placesOf(id, node.name) : [], at), g = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', pos, 3], ['normal', nor, 3], ['tone', col, 4], ['pbr', pbr, 4], ['mark', mark, 4], ['spot', spot, 3]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); g.setIndex(idx); g.computeBoundingSphere(); g.userData.shared = true; return { g, at };
 }
-const parts = new Map(); const loadParts = async (id) => { if (!parts.has(id)) { const { scene } = await gltf(id), r = {}; for (const n of [...scene.children]) r[n.name] = weld(n); parts.set(id, r); } return parts.get(id); };
+const parts = new Map(); const loadParts = async (id) => { if (!parts.has(id)) { const { scene } = await gltf(id), r = {}; for (const n of [...scene.children]) r[n.name] = weld(n, id.startsWith('toy_') ? id.slice(4) : ''); parts.set(id, r); } return parts.get(id); };
 
 /** Holes in a fine pattern: a cheap way to look through something solid. */
 const sieve = (k) => fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189).fract().lessThan(k);
@@ -32,7 +33,10 @@ async function paintMaterial(u, dirt, number, both) {
   const cloth = is(q.w, 1), hide = is(q.w, 2), soft = cloth.add(hide), W = lay(weave, 15), G = lay(grain, 9), R = lay(wear, 2.2), low = smoothstep(0.75, 0.05, p.y), scratch = R.r.mul(R.g).mul(low.mul(0.75).add(0.25)).mul(min(u.dirt.mul(1.6), 1)), sky = mark.w;
   const s = p.z.sub(p.y.sub(0.4).mul(-0.5)), band = max(smoothstep(0.04, 0.035, abs(s.sub(0.02))), smoothstep(0.04, 0.035, abs(s.add(0.11)))).mul(step(p.y, 0.63)), toe = max(band, smoothstep(0.6, 0.605, p.z)).mul(shoe); // the skate's stripes and toe cap
   let c = mix(tone.rgb, u.a, one); c = mix(c, u.b, two.mul(shoe.oneMinus())); c = mix(c, mix(u.a, u.b, toe), shoe);
-  const digit = texture(numberTex(number), vec2(mark.x, mark.y.oneMinus())).r.mul(is(mark.z, 1)), st = texture(stick, mark.xy), glued = st.a.mul(is(mark.z, 2)); c = mix(c, vec3(0.012, 0.012, 0.014), digit); c = mix(c, st.rgb, glued);
+  const nt = texture(numberTex(number), vec2(mark.x, mark.y.oneMinus())), digit = nt.r.mul(is(mark.z, 1)), st = texture(stick, mark.xy); let glued = st.a.mul(is(mark.z, 2)); (u.digits ??= []).push(nt); c = mix(c, vec3(0.012, 0.012, 0.014), digit); 
+  if (u.fit) { // the player's own stickers; what the factory put there makes room
+    const sp = attribute('spot', 'vec3'), sel = (list) => list.reduce((sum, v, i) => sum.add(v.mul(is(sp.z, i + 1))), vec4(0)), cell = sel(u.cell), fit = sel(u.fit.map((f) => vec4(f, 0))), q2 = sp.xy.sub(0.5).mul(fit.xy).add(0.5), inside = step(0, q2.x).mul(step(q2.x, 1)).mul(step(0, q2.y)).mul(step(q2.y, 1)).mul(fit.z), scale = fit.xy.mul(cell.zw), own = texture(await loadTex('own_stickers', { srgb: true, model: true, wrap: false }), vec2(cell.x.add(q2.x.mul(cell.z)), cell.y.add(q2.y.oneMinus().mul(cell.w)))).grad(dFdx(sp.xy).mul(scale), dFdy(sp.xy).mul(scale)); glued = glued.mul(fit.z.oneMinus()); c = mix(mix(c, st.rgb, glued), own.rgb, own.a.mul(inside));
+  } else c = mix(c, st.rgb, glued);
   const thread = mix(float(1), W.b.mul(0.62).add(0.5), cloth).mul(mix(float(1), G.b.mul(0.4).add(0.7), hide)), metal = q.y, bare = one.mul(soft.oneMinus()).mul(shoe.oneMinus());
   c = c.mul(thread).mul(R.g.sub(0.5).mul(0.12).add(1)); c = mix(c, c.mul(0.45).add(0.1), scratch.mul(0.5).mul(metal.oneMinus())); c = c.mul(smoothstep(0, 0.75, sky).mul(0.55).add(0.45));
   const road = smoothstep(0.46, 0.02, p.y).mul(R.g.mul(1.1).add(0.05)), crack = sky.oneMinus().pow(1.4).mul(R.g.mul(0.8).add(0.35)), grime = clamp(road.mul(0.62).add(crack.mul(0.5)).mul(u.dirt), 0, 0.85); m.colorNode = mix(c, vec3(...dirt), grime);
@@ -49,7 +53,7 @@ const numbers = new Map(); function numberTex(n) { if (!numbers.has(n)) { const 
 const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.colorSpace = THREE.SRGBColorSpace; blank.needsUpdate = true;
 async function suitMaterial(u, number) {
   const [ids, nrm] = await Promise.all([loadTex('rider_m', { model: true }), loadTex('rider_n', { model: true })]), m = phys(), i = texture(ids, uv()).rgb, n = texture(nrm, uv()), kind = attribute('_kind', 'float'), q = attribute('_num', 'vec2'), black = clamp(i.r.add(i.g).add(i.b).oneMinus(), 0, 1), hard = smoothstep(0.7, 0.9, kind), grain = vnoise(uv().mul(700)), dust = vnoise(uv().mul(26));
-  const nt = texture(numberTex(number), vec2(q.x.mul(-0.5).add(0.5), q.y.mul(0.5).add(0.5))), on = step(abs(q.x), 1).mul(step(abs(q.y), 1)), digit = nt.r.mul(on), rim = nt.b.mul(on).mul(digit.oneMinus());
+  const nt = texture(numberTex(number), vec2(q.x.mul(-0.5).add(0.5), q.y.mul(0.5).add(0.5))), on = step(abs(q.x), 1).mul(step(abs(q.y), 1)), digit = nt.r.mul(on), rim = nt.b.mul(on).mul(digit.oneMinus()); (u.digits ??= []).push(nt);
   const S = (u.costume = texture(blank, uv())), own = u.own, race = own.oneMinus(), made = S.a, metal = smoothstep(0.35, 0.15, made).mul(own), gloss = smoothstep(0.25, 0.42, made).mul(smoothstep(0.65, 0.5, made)).mul(own), cloth = smoothstep(0.8, 0.95, made).mul(own);
   let c = u.a.mul(i.r).add(u.b.mul(i.g)).add(u.pants.mul(i.b)).add(vec3(0.0125, 0.0125, 0.0145).mul(black)); c = mix(c, S.rgb, own); c = mix(c, vec3(0.012, 0.012, 0.014), rim.mul(race)); c = mix(c, mix(u.b, u.ink, own), digit.mul(mix(float(1), u.num, own))); m.colorNode = c.mul(n.b.mul(0.7).add(0.3)).mul(mix(grain.mul(0.14).add(dust.mul(0.12)).add(0.87), float(1), hard));
   const visor = black.mul(hard), r0 = mix(mix(float(0.54), float(0.68), black).add(grain.sub(0.5).mul(0.16)).sub(kind.mul(0.1)), mix(float(0.3), float(0.07), visor), hard), r1 = mix(mix(mix(float(0.27), float(0.24), smoothstep(0.2, 0.4, made)), float(0.55), smoothstep(0.5, 0.7, made)), float(0.88), cloth).add(grain.sub(0.5).mul(0.1)); m.roughnessNode = mix(r0, mix(r1, float(0.07), visor), own); m.metalnessNode = metal.mul(visor.oneMinus());
@@ -73,16 +77,21 @@ function fold(e, at, by) {
 /** Vehicle with rider. `root` sits on the road; `body` is what leans on it. */
 export class Toy {
   static async make(spec, livery = 0, o = {}) {
-    const t = new Toy(), rig = (t.rig = RIGS[spec.id]), P = await loadParts('toy_' + spec.id), [a, b] = LIVERIES[livery % LIVERIES.length], u = (t.u = { a: uniform(new THREE.Color(a)), b: uniform(new THREE.Color(b)), pants: uniform(new THREE.Color(b).lerp(new THREE.Color('#15161a'), 0.94)), fade: uniform(1), dirt: uniform(o.dirt ?? 0.6), gloss: uniform(1), lamp: uniform(1), own: uniform(0), num: uniform(0), ink: uniform(new THREE.Color(0)), shine: uniform(0) }); t.spec = spec; t.root = new THREE.Group(); t.body = new THREE.Group(); t.root.add(t.body); t.number = o.number ?? 7; const tub = spec.id === 'tub', mat = (t.mat = await paintMaterial(u, o.mud ?? [0.13, 0.11, 0.085], t.number, tub)); t.parts = {}; if (tub) mat.side = THREE.DoubleSide; // a thin shell, seen from both sides
-    for (const n in P) { const m = new THREE.Mesh(P[n].g, mat); m.position.copy(P[n].at); m.castShadow = m.receiveShadow = true; t.parts[n] = m; m.userData.r = Math.max(0.03, P[n].at.y); t.body.add(m); }
+    const t = new Toy(), rig = (t.rig = RIGS[spec.id]), P = await loadParts('toy_' + spec.id), [a, b] = LIVERIES[livery % LIVERIES.length], u = (t.u = { a: uniform(new THREE.Color(a)), b: uniform(new THREE.Color(b)), pants: uniform(new THREE.Color(b).lerp(new THREE.Color('#15161a'), 0.94)), fade: uniform(1), dirt: uniform(o.dirt ?? 0.6), gloss: uniform(1), lamp: uniform(1), own: uniform(0), num: uniform(0), ink: uniform(new THREE.Color(0)), shine: uniform(0), digits: [], cell: [0, 1, 2, 3].map(() => uniform(new THREE.Vector4())), fit: [0, 1, 2, 3].map(() => uniform(new THREE.Vector3(1, 1, 0))) }); t.spec = spec; t.root = new THREE.Group(); t.body = new THREE.Group(); t.root.add(t.body); t.number = o.number ?? 7; const tub = spec.id === 'tub', mat = (t.mat = await paintMaterial(u, o.mud ?? [0.13, 0.11, 0.085], t.number, tub)); t.parts = {}; if (tub) mat.side = THREE.DoubleSide; // a thin shell, seen from both sides
+    for (const n in P) { const m = new THREE.Mesh(P[n].g, mat); m.position.copy(P[n].at); m.castShadow = m.receiveShadow = true; t.parts[n] = m; m.userData.at = P[n].at; m.userData.r = Math.max(0.03, P[n].at.y); t.body.add(m); }
     if (t.parts.steer && t.parts.wF) { t.parts.wF.position.sub(t.parts.steer.position); t.parts.steer.add(t.parts.wF); }
     const trike = spec.id === 'trike'; t.axis = V(rig.wheel ? [0, Math.cos(0.8), -Math.sin(0.8)] : trike ? [0, 0.88, -0.47] : [0, 1, 0]).normalize(); t.suit = await suitMaterial(u, t.number); t.rider = new Rider((await gltf('rider')).scene, t.suit); t.body.add(t.rider.root); t.s = { steer: 0, roll: 0, pitch: 0, lat: 0, latV: 0, dive: 0, bob: 0, bobV: 0, yaw: 0, look: 0, tuck: 0, spin: 0, wave: 0 }; t.a = { grip: { L: V(rig.gripL), R: V(rig.gripR) }, ankle: { L: V(rig.footL), R: V(rig.footR) }, dir: { L: V(), R: V() }, face: { L: V(), R: V() }, shut: { L: 1, R: 1 }, hips: V(rig.hips) }; t.p = newPose(); t.zero = newPose(); if (o.wear) await t.dress(o.wear); t.update(0.016, null); return t;
+  }
+  /** The player's number, and stickers on the bodywork: { number, back, side, front }. */
+  mark(m = {}) {
+    if (m.number !== undefined) for (const n of this.u.digits) n.value = numberTex(m.number); setSpots(this.u, this.spec.id, m);
+    for (const part in this.parts) for (const b of (this.boards ??= {})[part] ??= boardsOf(this.spec.id, part, this.parts[part].userData.at)) { if (m[b.spot] && !b.mesh) { b.mesh = new THREE.Mesh(b.g, this.mat); b.mesh.castShadow = b.mesh.receiveShadow = true; this.parts[part].add(b.mesh); } if (b.mesh) b.mesh.visible = !!m[b.spot]; }
   }
   /** Puts on what was bought in the shop. The race helmet makes room for most hats. */
   async dress({ hat = '', suit = '' }) {
     const jobs = []; if ((this.has ??= {}).hat !== hat) { this.has.hat = hat; jobs.push(this._hat(wareOf('hat', hat), hat)); } if (this.has.suit !== suit) { this.has.suit = suit; jobs.push(this._suit(wareOf('suit', suit), suit)); } await Promise.all(jobs);
   }
-  _cloth() { return (this.cloth ??= paintMaterial((this.w = { ...this.u, dirt: uniform(0), lamp: uniform(1), wind: uniform(0.01), flap: uniform(0) }), [0, 0, 0], this.number, false)); }
+  _cloth() { return (this.cloth ??= paintMaterial((this.w = { ...this.u, digits: null, fit: null, dirt: uniform(0), lamp: uniform(1), wind: uniform(0.01), flap: uniform(0) }), [0, 0, 0], this.number, false)); }
   _piece(p, mat) { const m = new THREE.Mesh(p.g, mat); m.position.copy(p.at); m.castShadow = m.receiveShadow = true; return m; }
   async _hat(o, id) {
     const [P, mat] = o ? await Promise.all([loadParts(o.key), this._cloth()]) : []; if (this.has.hat !== id) return; const { rider } = this; rider.hat.clear(); rider.helmet(!o || o.over); this.worn = o; this.top = null; if (!o) return;
@@ -116,6 +125,6 @@ export class Toy {
     if (!this.top && !this.extra?.length) return; const { s, w, worn } = this, { D, J } = this.rider, k = worn?.loose ?? 0, [a0, edge, a2] = CAPE[this.spec.id], fast = 0.12 + 1.22 * smooth(2, 17, V0), out = smooth(0.2, 0.8, stunt), up = Math.max(a0, fast) * (1 - out) + Math.max(fast, 1.5) * out; s.bend = (s.bend ?? a2 - a0) + ((a2 - a0) * (1 - smooth(1, 8, V0)) * (1 - out) - (s.bend ?? a2 - a0)) * (1 - Math.exp(-5 * dt)); s.fly = (s.fly ?? up) + (up - (s.fly ?? up)) * (1 - Math.exp(-4 * dt)); s.out = (s.out ?? 0) + (cl(beta, -1.3, 1.3) * smooth(3, 10, V0) - (s.out ?? 0)) * (1 - Math.exp(-7 * dt));
     for (const e of this.extra ?? []) { e.g.position.copy(J[e.bone]); if (e.fly) { if (e.bone === 'hips') { e.g.scale.y = Math.max(0.01, out); e.g.visible = out > 0.02; } else { if (this.spec.id === 'soapbox') e.g.scale.y = 1 - 0.99 * out; if (Math.abs(e.by - s.bend) > 0.004) fold(e, edge, s.bend); } e.g.position.add(a1.copy(e.at).applyQuaternion(D[e.bone])); e.g.rotation.set(s.fly + Math.sin(this.t * 7) * 0.03 * smooth(2, 12, V0), -s.out, 0, 'YXZ'); } else { e.g.quaternion.copy(D[e.bone]); if (e.tail) { e.g.rotateX(TAIL[this.spec.id] * (1 - out * (TAIL[this.spec.id] === 1.1 ? 0 : 0.8))); e.g.rotateY(-s.out * 0.35 + Math.sin(this.t * 3.1) * 0.06); } } } w.flap.value = (w.flap.value + dt * (3 + Math.min(V0, 30) * 0.75)) % 628.3; w.wind.value = 0.012 + 0.035 * smooth(1, 16, V0); if (!this.top) return; this.top.rotation.set(cl(s.bobV * -0.05, -0.1, 0.1) * k + Math.sin(this.t * 31) * 0.012 * jit * k, 0, cl(s.latV * 0.035, -0.12, 0.12) * k); if (worn.spin) this.whirl.rotation.y = (this.whirl.rotation.y + dt * (worn.spin[0] + worn.spin[1] * V0) * 6.283) % 6.283;
   }
-  dispose() { this._strip(); this.mat.dispose(); this.suit.dispose(); this.cloth?.then((m) => m.dispose()); }
+  dispose() { this._strip(); for (const k in this.boards ?? {}) for (const b of this.boards[k]) b.g.dispose(); this.mat.dispose(); this.suit.dispose(); this.cloth?.then((m) => m.dispose()); }
 }
 export { dot, fract, time, sin, normalLocal, normalView, positionViewDirection };
