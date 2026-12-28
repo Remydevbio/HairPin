@@ -133,4 +133,6 @@ CHROME=<path to Chrome> npm run test:ui   # touch, keyboard, gamepad and graphic
 
 Every push to `main` runs `npm test`, builds the game and puts it on GitHub Pages (`.github/workflows/pages.yml`).
 
+The settings show which version is running: the number from `package.json`, then day and commit of the build. "Reload game" next to it asks the host again for every file in use and restarts, for games installed on a phone where the browser has no reload button. Progress stays.
+
 How the code is organised, how assets are made and where they come from: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

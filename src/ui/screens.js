@@ -1,5 +1,6 @@
 import { h, svg, num, star, cup, planPath, tick } from './dom.js';
 import { full } from './full.js';
+import { VERSION, renew } from './version.js';
 import { STAGES, stageOf, behind } from '../data/stages.js';
 import { LESSONS, SCHOOL, words } from '../data/school.js';
 import { thumbsShow } from './thumbs.js';
@@ -88,7 +89,15 @@ export class Screens {
 
   settings(back) {
     const { game, save } = this, s = save.data.set, set = (k, v) => { s[k] = v; save.write(); game.apply(k); }, group = (name, k, opts, note) => h('div.field', h('span', name), h('div.switch', { role: 'group', 'aria-label': name }, opts.map(([v, t]) => this.btn(t, () => { set(k, v); this.settings(back); }, { pressed: s[k] === v }))), note && h('small', note)), slide = (name, k, lo, hi, st, say) => { const note = say && h('small', say(s[k])); return h('label.field', h('span', name), h('input', { type: 'range', min: lo, max: hi, step: st, value: s[k], oninput: (e) => { set(k, +e.target.value); if (note) note.textContent = say(s[k]); } }), note); };
-    this._show('settings', h('section.sheet', h('h1', 'Settings'), slide('Drift sensitivity', 'drift', 0, 1, 0.05, (v) => `A full push swings the tail ${Math.round((feelOf(v).reach * 180) / Math.PI)}°. Lower is calmer.`), group('Steering help', 'assist', [[0, 'Off'], [0.25, 'Some'], [0.5, 'A lot']], 'Keeps a slide on the road while you leave the steering alone, and saves the slingshot for later when a bend is near.'), group('Rivals', 'level', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], 'How fast the seven others are, from the next start.'), group('Picture', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'A change of picture quality shows fully from the next stage.'), group('Camera', 'view', [[3, 'Very close'], [2, 'Low'], [0, 'Close'], [1, 'Far']]), slide('Sound', 'sound', 0, 1, 0.05), slide('Music', 'music', 0, 1, 0.05), slide('Camera shake', 'shake', 0, 1, 0.1), slide('Stick size', 'stick', 0.7, 1.4, 0.05), h('div.go', this.btn('Done', back, { cls: 'main', first: true }), this._full(), this.btn('Erase progress', () => this.erase(back), { cls: 'quiet' })))); this.back = back;
+    this._show('settings', h('section.sheet', h('h1', 'Settings'), slide('Drift sensitivity', 'drift', 0, 1, 0.05, (v) => `A full push swings the tail ${Math.round((feelOf(v).reach * 180) / Math.PI)}°. Lower is calmer.`), group('Steering help', 'assist', [[0, 'Off'], [0.25, 'Some'], [0.5, 'A lot']], 'Keeps a slide on the road while you leave the steering alone, and saves the slingshot for later when a bend is near.'), group('Rivals', 'level', [[0, 'Easy'], [1, 'Normal'], [2, 'Hard']], 'How fast the seven others are, from the next start.'), group('Picture', 'quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], 'A change of picture quality shows fully from the next stage.'), group('Camera', 'view', [[3, 'Very close'], [2, 'Low'], [0, 'Close'], [1, 'Far']]), slide('Sound', 'sound', 0, 1, 0.05), slide('Music', 'music', 0, 1, 0.05), slide('Camera shake', 'shake', 0, 1, 0.1), slide('Stick size', 'stick', 0.7, 1.4, 0.05), this._version(), h('div.go', this.btn('Done', back, { cls: 'main', first: true }), this._full(), this.btn('Erase progress', () => this.erase(back), { cls: 'quiet' })))); this.back = back;
+  }
+  /** Version and "Reload game": installed on a phone, the game has no browser button for that. Leaving the settings meanwhile calls it off. */
+  _version() {
+    const say = `Gets the newest version. Your stars and times stay.${this.game.view ? ' The run you are in ends.' : ''}`, note = h('small', { role: 'status' }, say), b = this.btn('Reload game', async () => {
+      b.disabled = true; b.textContent = 'Loading'; note.textContent = say;
+      try { await renew((x) => { b.textContent = `Loading ${Math.floor(x * 100)}%`; }); if (b.isConnected) location.reload(); } catch { b.disabled = false; b.textContent = 'Reload game'; note.textContent = 'No connection to the game page. Nothing has changed, you can play on.'; }
+    });
+    return h('div.field.version', h('span', 'Version'), h('span', VERSION), b, note);
   }
   erase(back) { this._show('settings', h('section.sheet', h('h1', 'Erase progress?'), h('p', `This deletes ${this.save.stars} stars, all best times and ghosts.`), h('div.go', this.btn('Keep it', () => this.settings(back), { cls: 'main', first: true }), this.btn('Erase', () => { this.save.reset(); this.settings(this.game.view ? back : () => this.home('meadow')); }, { cls: 'red' })))); this.back = () => this.settings(back); }
 
