@@ -1,25 +1,26 @@
 import * as THREE from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { screenCoordinate, attribute, uniform, vec2, vec3, float, mix, smoothstep, step, abs, fract, max, uv, texture, normalMap, positionGeometry, normalLocal, normalView, positionViewDirection, dot, clamp, time, sin, min, normalize, dFdx, dFdy, transformNormalToView, faceDirection } from 'three/tsl';
+import { screenCoordinate, attribute, uniform, vec2, vec3, float, mix, smoothstep, step, abs, fract, max, uv, texture, normalMap, positionGeometry, positionLocal, normalLocal, normalView, positionViewDirection, dot, clamp, time, sin, min, normalize, dFdx, dFdy, transformNormalToView, faceDirection } from 'three/tsl';
 import { loadTex, phys, sharp, vnoise } from './lib.js';
 import RIGS from '../data/rigs.json';
 import { clamp as cl, smooth, wrapPi } from '../sim/rng.js';
 import { newPose, moveRider } from './poses.js';
 import { Rider } from './rider.js';
+import { wareOf } from '../data/shop.js';
 
 const files = new Map(), gltf = (n) => files.get(n) ?? files.set(n, new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/models/${n}.glb`)).get(n);
 /** Two paints per vehicle; suits follow them. */
 export const LIVERIES = [['#e8420c', '#f6f1e4'], ['#1464c8', '#f4c20d'], ['#16a37a', '#11261f'], ['#f2b705', '#1a1a1c'], ['#c2185b', '#f5e9ef'], ['#6d3fd1', '#c9f031'], ['#f4f1ea', '#d61f26'], ['#101318', '#ff7a1a'], ['#7fd0e8', '#153a5b'], ['#3a5a2a', '#e9d8a6']];
 
-/** All pieces of one moving part in a single mesh. What a corner is made of travels with it: tone (colour, paint 1 / second paint 2 / shoe 3), pbr (roughness, metal, glow, 1 cloth / 2 leather / 3 rubber), mark (place in the picture, 1 race number / 2 sticker, open sky). */
+/** All pieces of one moving part in a single mesh. What a corner is made of travels with it: tone (colour, paint 1 / second paint 2 / shoe 3), pbr (roughness, metal, glow, 1 cloth / 2 leather / 3 rubber), mark (place in the picture, 1 race number / 2 sticker / 3 cloth in the wind with how much it moves, open sky). */
 function weld(node) {
   const pos = [], nor = [], col = [], pbr = [], mark = [], idx = [], at = node.position.clone(); node.traverse((m) => {
-    if (!m.isMesh) return; const { position: P, normal: N, uv: U, _ao: O } = m.geometry.attributes, o = pos.length / 3, M = m.material, c = M.color, e = M.emissiveIntensity * Math.max(M.emissive.r, M.emissive.g, M.emissive.b), [a, b] = M.name.split('_'), type = a === 'plate' ? 1 : a === 'sticker' ? 2 : 0, kind = { paint: 1, paint2: 2, shoe: 3 }[type ? b : a] ?? 0, made = b === 'cloth' ? 1 : b === 'leather' ? 2 : /rubber|sleeve/.test(a) ? 3 : 0;
+    if (!m.isMesh) return; const { position: P, normal: N, uv: U, _ao: O } = m.geometry.attributes, o = pos.length / 3, M = m.material, c = M.color, e = M.emissiveIntensity * Math.max(M.emissive.r, M.emissive.g, M.emissive.b), [a, b] = M.name.split('_'), type = a === 'plate' ? 1 : a === 'sticker' ? 2 : M.name.endsWith('_flow') ? 3 : 0, kind = { paint: 1, paint2: 2, shoe: 3 }[type % 3 ? b : a] ?? 0, made = b === 'cloth' ? 1 : b === 'leather' ? 2 : /rubber|sleeve/.test(a) ? 3 : 0;
     for (let i = 0; i < P.count; i++) { pos.push(P.getX(i), P.getY(i), P.getZ(i)); nor.push(N.getX(i), N.getY(i), N.getZ(i)); col.push(c.r, c.g, c.b, kind); pbr.push(M.roughness, M.metalness, e, made); mark.push(type ? U.getX(i) : 0, type ? U.getY(i) : 0, type, O ? O.getX(i) : 1); } for (const i of m.geometry.index.array) idx.push(i + o);
   });
   const g = new THREE.BufferGeometry(); for (const [n, a, k] of [['position', pos, 3], ['normal', nor, 3], ['tone', col, 4], ['pbr', pbr, 4], ['mark', mark, 4]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, k)); g.setIndex(idx); g.computeBoundingSphere(); g.userData.shared = true; return { g, at };
 }
-const parts = new Map(); const loadParts = async (id) => { if (!parts.has(id)) { const { scene } = await gltf('toy_' + id), r = {}; for (const n of [...scene.children]) r[n.name] = weld(n); parts.set(id, r); } return parts.get(id); };
+const parts = new Map(); const loadParts = async (id) => { if (!parts.has(id)) { const { scene } = await gltf(id), r = {}; for (const n of [...scene.children]) r[n.name] = weld(n); parts.set(id, r); } return parts.get(id); };
 
 /** Holes in a fine pattern: a cheap way to look through something solid. */
 const sieve = (k) => fract(dot(screenCoordinate.xy, vec2(0.06711056, 0.00583715))).mul(52.9829189).fract().lessThan(k);
@@ -38,6 +39,7 @@ async function paintMaterial(u, dirt, number, both) {
   m.roughnessNode = clamp(mix(q.x, 0.86, max(grime, soft.mul(0.7))).add(R.g.sub(0.5).mul(mix(0.1, 0.24, metal))).add(scratch.mul(0.25)).sub(R.b.sub(0.5).mul(0.06)), 0.05, 1); m.metalnessNode = metal.mul(grime.mul(0.9).oneMinus()); m.specularIntensityNode = mix(float(1), float(0.45), cloth);
   m.clearcoatNode = max(bare, is(mark.z, 1).mul(0.6)).mul(grime.mul(1.1).oneMinus()).mul(scratch.mul(0.7).oneMinus()).mul(u.gloss).clamp(0, 1); m.clearcoatRoughnessNode = R.g.mul(0.1).add(0.04).add(grime.mul(0.4));
   const d = W.xy.sub(0.5).mul(cloth.mul(0.9)).add(G.xy.sub(0.5).mul(hide.mul(0.7))), n = normalize(N.add(vec3(0, d.y, d.x).mul(ax)).add(vec3(d.x, 0, d.y).mul(ay)).add(vec3(d.x, d.y, 0).mul(az))), nv = transformNormalToView(n); m.normalNode = both ? nv.mul(faceDirection) : nv; m.aoNode = sky;
+  if (u.wind) m.positionNode = positionLocal.add(vec3(sin(u.flap.add(p.z.mul(-15))).mul(0.55), sin(u.flap.mul(1.31).add(p.z.mul(-12)).add(p.x.mul(18))).mul(0.6), 0).mul(is(mark.z, 3).mul(mark.x).mul(u.wind)));
   m.emissiveNode = c.mul(q.z).mul(u.lamp); m.maskNode = sieve(u.fade); return sharp(m);
 }
 /** Race numbers: white strokes on nothing, one small picture per number. */
@@ -58,10 +60,15 @@ const a1 = V(), a2 = V(), qt = new THREE.Quaternion();
 /** Vehicle with rider. `root` sits on the road; `body` is what leans on it. */
 export class Toy {
   static async make(spec, livery = 0, o = {}) {
-    const t = new Toy(), rig = (t.rig = RIGS[spec.id]), P = await loadParts(spec.id), [a, b] = LIVERIES[livery % LIVERIES.length], u = (t.u = { a: uniform(new THREE.Color(a)), b: uniform(new THREE.Color(b)), pants: uniform(new THREE.Color(b).lerp(new THREE.Color('#15161a'), 0.94)), fade: uniform(1), dirt: uniform(o.dirt ?? 0.6), gloss: uniform(1), lamp: uniform(1) }); t.spec = spec; t.root = new THREE.Group(); t.body = new THREE.Group(); t.root.add(t.body); t.number = o.number ?? 7; const tub = spec.id === 'tub', mat = (t.mat = await paintMaterial(u, o.mud ?? [0.13, 0.11, 0.085], t.number, tub)); t.parts = {}; if (tub) mat.side = THREE.DoubleSide; // a thin shell, seen from both sides
+    const t = new Toy(), rig = (t.rig = RIGS[spec.id]), P = await loadParts('toy_' + spec.id), [a, b] = LIVERIES[livery % LIVERIES.length], u = (t.u = { a: uniform(new THREE.Color(a)), b: uniform(new THREE.Color(b)), pants: uniform(new THREE.Color(b).lerp(new THREE.Color('#15161a'), 0.94)), fade: uniform(1), dirt: uniform(o.dirt ?? 0.6), gloss: uniform(1), lamp: uniform(1) }); t.spec = spec; t.root = new THREE.Group(); t.body = new THREE.Group(); t.root.add(t.body); t.number = o.number ?? 7; const tub = spec.id === 'tub', mat = (t.mat = await paintMaterial(u, o.mud ?? [0.13, 0.11, 0.085], t.number, tub)); t.parts = {}; if (tub) mat.side = THREE.DoubleSide; // a thin shell, seen from both sides
     for (const n in P) { const m = new THREE.Mesh(P[n].g, mat); m.position.copy(P[n].at); m.castShadow = m.receiveShadow = true; t.parts[n] = m; m.userData.r = Math.max(0.03, P[n].at.y); t.body.add(m); }
     if (t.parts.steer && t.parts.wF) { t.parts.wF.position.sub(t.parts.steer.position); t.parts.steer.add(t.parts.wF); }
-    const trike = spec.id === 'trike'; t.axis = V(rig.wheel ? [0, Math.cos(0.8), -Math.sin(0.8)] : trike ? [0, 0.88, -0.47] : [0, 1, 0]).normalize(); t.suit = await suitMaterial(u, t.number); t.rider = new Rider((await gltf('rider')).scene, t.suit); t.body.add(t.rider.root); t.s = { steer: 0, roll: 0, pitch: 0, lat: 0, latV: 0, dive: 0, bob: 0, bobV: 0, yaw: 0, look: 0, tuck: 0, spin: 0, wave: 0 }; t.a = { grip: { L: V(rig.gripL), R: V(rig.gripR) }, ankle: { L: V(rig.footL), R: V(rig.footR) }, dir: { L: V(), R: V() }, face: { L: V(), R: V() }, shut: { L: 1, R: 1 }, hips: V(rig.hips) }; t.p = newPose(); t.zero = newPose(); t.update(0.016, null); return t;
+    const trike = spec.id === 'trike'; t.axis = V(rig.wheel ? [0, Math.cos(0.8), -Math.sin(0.8)] : trike ? [0, 0.88, -0.47] : [0, 1, 0]).normalize(); t.suit = await suitMaterial(u, t.number); t.rider = new Rider((await gltf('rider')).scene, t.suit); t.body.add(t.rider.root); t.s = { steer: 0, roll: 0, pitch: 0, lat: 0, latV: 0, dive: 0, bob: 0, bobV: 0, yaw: 0, look: 0, tuck: 0, spin: 0, wave: 0 }; t.a = { grip: { L: V(rig.gripL), R: V(rig.gripR) }, ankle: { L: V(rig.footL), R: V(rig.footR) }, dir: { L: V(), R: V() }, face: { L: V(), R: V() }, shut: { L: 1, R: 1 }, hips: V(rig.hips) }; t.p = newPose(); t.zero = newPose(); if (o.wear) await t.dress(o.wear); t.update(0.016, null); return t;
+  }
+  /** Puts on what was bought in the shop. The race helmet makes room for most hats. */
+  async dress({ hat = '' }) {
+    if (this.has === hat) return; this.has = hat; const o = wareOf('hat', hat), P = o && (await loadParts(o.key)), { u, rider } = this; if (P) this.cloth ??= paintMaterial((this.w = { ...u, dirt: uniform(0), lamp: uniform(1), wind: uniform(0.01), flap: uniform(0) }), [0, 0, 0], this.number, false); const mat = P && (await this.cloth); if (this.has !== hat) return;
+    rider.hat.clear(); rider.helmet(!o || o.over); this.worn = o; this.top = null; if (!o) return; this.top = new THREE.Group(); rider.hat.add(this.top); for (const n in P) { const m = new THREE.Mesh(P[n].g, mat); m.position.copy(P[n].at); m.castShadow = m.receiveShadow = true; if (n === 'spin') this.whirl = m; this.top.add(m); }
   }
   colors(livery) { const [a, b] = LIVERIES[livery % LIVERIES.length]; this.u.a.value.set(a); this.u.b.value.set(b); this.u.pants.value.set(b).lerp(new THREE.Color('#15161a'), 0.94); }
   /** k: kart from the simulation (or null for a parked one), rough: how much the ground shakes it. */
@@ -78,8 +85,12 @@ export class Toy {
     A.hips.fromArray(rig.hips); A.hips.x += side * -0.035; A.hips.y += Math.max(-0.012, s.bob * 0.55) + 0.004 * j1; for (const sd of 'LR') { const g = A.grip[sd].fromArray(rig['grip' + sd]), sg = sd === 'L' ? 1 : -1; if (rig.hands === 'steer' && parts.steer) g.sub(parts.steer.position).applyQuaternion(parts.steer.quaternion).add(parts.steer.position); const f = A.ankle[sd].fromArray(rig['foot' + sd]); if (rig.feet === 'steer') f.sub(parts.steer.position).applyQuaternion(parts.steer.quaternion).add(parts.steer.position); if (spec.id === 'chair') { f.x += side * 0.1; f.y += Math.sin(this.t * 3 + sg) * 0.015 + Math.max(0, s.bob); } const [hd, hf, hg] = HOLD[spec.id]; A.dir[sd].set(sg * hd[0], hd[1], hd[2]).normalize(); A.face[sd].set(sg * hf[0], hf[1], hf[2]); A.shut[sd] = hg; if (rig.hands === 'steer' && parts.steer) { qt.identity().slerp(parts.steer.quaternion, rig.wheel ? 0.7 : 1); A.dir[sd].applyQuaternion(qt); A.face[sd].applyQuaternion(qt); } if (cheer > 0 && (sd === 'R' || cheer > 1)) { const c = Math.min(1, cheer); g.lerp(a1.set(sg * 0.42, rig.hips[1] + (luge ? 0.66 : 1.02) + Math.sin(this.t * 9) * 0.05, rig.hips[2] + (luge ? -0.34 : 0.12)), c); A.dir[sd].lerp(a2.set(sg * 0.2, 1, 0.1), c).normalize(); A.face[sd].multiplyScalar(1 - c); } }
     const p = this.p, roll = side * 0.34 * (luge ? 0.25 : 1) + j1 * 0.01, toe = rig.toe ?? 0.45, z = this.zero; for (const n in z) { if (typeof z[n] === 'number') p[n] = z[n]; else for (let i = 0; i < 3; i++) p[n][i] = z[n][i]; }
     A.hips.toArray(p.hips); p.hip[0] = lean * 0.72; p.hip[1] = s.yaw * 0.4; p.hip[2] = roll * 0.5; p.chest[0] = lean * 1.12; p.chest[1] = s.yaw; p.chest[2] = roll; p.head[0] = cl(lean * 0.35 + s.tuck * 0.12, -0.32, 0.4) + j2 * 0.012; p.head[1] = s.look; p.head[2] = roll * -0.35; for (const sd of 'LR') { A.grip[sd].toArray(p['hand' + sd]); A.dir[sd].toArray(p['palm' + sd]); A.face[sd].toArray(p['face' + sd]); p['grip' + sd] = A.shut[sd]; A.ankle[sd].toArray(p['foot' + sd]); p['toe' + sd] = toe; if (spec.id === 'kart') p['knee' + sd][0] *= 2.6; if (spec.id === 'trike') p['knee' + sd][0] *= 1.6; if (spec.id === 'cart' || spec.id === 'soapbox') p['elbow' + sd][1] = spec.id === 'cart' ? 0.1 : 0.5; }
-    if (k) moveRider(p, spec.id, spec.how, k, s, this.t, spec.wide); if (spec.id === 'chair') parts.body.rotation.y = smooth(0, 0.7, k?.stunt ?? 0) * Math.PI / 2; this.rider.pose(p);
+    if (k) moveRider(p, spec.id, spec.how, k, s, this.t, spec.wide); if (spec.id === 'chair') parts.body.rotation.y = smooth(0, 0.7, k?.stunt ?? 0) * Math.PI / 2; this.rider.pose(p); this._wear(dt, V0, jit);
   }
-  dispose() { this.mat.dispose(); this.suit.dispose(); }
+  /** Hats wobble a little, cloth flies, propellers spin. */
+  _wear(dt, V0, jit) {
+    if (!this.top) return; const { s, w, worn } = this, k = worn.loose ?? 0; w.flap.value = (w.flap.value + dt * (3 + Math.min(V0, 30) * 0.75)) % 628.3; w.wind.value = 0.012 + 0.035 * smooth(1, 16, V0); this.top.rotation.set(cl(s.bobV * -0.05, -0.1, 0.1) * k + Math.sin(this.t * 31) * 0.012 * jit * k, 0, cl(s.latV * 0.035, -0.12, 0.12) * k); if (worn.spin) this.whirl.rotation.y = (this.whirl.rotation.y + dt * (worn.spin[0] + worn.spin[1] * V0) * 6.283) % 6.283;
+  }
+  dispose() { this.mat.dispose(); this.suit.dispose(); this.cloth?.then((m) => m.dispose()); }
 }
 export { dot, fract, time, sin, normalLocal, normalView, positionViewDirection };

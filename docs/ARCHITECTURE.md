@@ -68,6 +68,10 @@ Seven bots (`src/sim/bot.js`) drive the same karts with the same inputs as the p
 
 `src/sim/coins.js` lays them out from the shape of the road, the same way every time: `flight()` follows an ordinary player off a jump, in pipes they climb the wall as you do. About 55 coins are on offer per run; somebody who ignores them gets 10, somebody who tries 20 to 35. Prices in the shop build on that. `Run` counts them (`run.purse`), `Save.earn()` keeps them at the finish, `src/render/coins.js` draws them.
 
+## Shop
+
+`src/data/shop.js` lists what is for sale, `Save.buy()` and `Save.wear()` keep it, `Screens.shop()` shows it with the garage's stage and a closer camera. Hats are modelled in `tools/blender/hats.py` around the middle of the race helmet and hang on `Rider.hat`, which follows the head; `Toy.dress()` loads one only when it is worn or tried on. Most of them replace the helmet: `Rider.helmet(false)` leaves its faces out. Material names decide what a surface is, as for the vehicles; `_flow` at the end means cloth or hair in the wind, a node called `spin` turns. After a change: `blender -b -P tools/blender/hats.py -- <id>`, then `node tools/dev/wares.mjs hat_<id>` for the picture in the shop.
+
 ## Driving school
 
 `src/data/school.js` holds the practice road and the lessons: a piece of road, what to say, `step()` which measures progress, and `live()` which gives the words for this moment. `src/sim/school.js` runs them on top of a normal `Run` with one rival, the coach. `src/ui/thumbs.js` draws the moving thumbs or keys on the card. To try one lesson: `game.start('school', { lesson: 6 })` in the console.
