@@ -15,6 +15,8 @@ export const loadTex = (name, { srgb = false, dir = "tex", wrap = true, mips = t
   if (dir === 'tex' && bmp.width > limit) { const k = limit / bmp.width, b = await createImageBitmap(blob, { imageOrientation: model ? "from-image" : "flipY", premultiplyAlpha: 'none', colorSpaceConversion: 'none', resizeWidth: limit, resizeHeight: Math.round(bmp.height * k), resizeQuality: 'high' }); bmp.close(); bmp = b; }
   const t = new THREE.Texture(bmp); t.flipY = false; if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (!mips) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.anisotropy = 1; } t.needsUpdate = true; return t;
 });
+/** Frees a picture that is not needed any more (suits that were only tried on). */
+export const dropTex = (name) => { const k = 'ttex' + name; cache.get(k)?.then((t) => t.dispose()); cache.delete(k); used.delete(k); };
 /** A scanned material: { c: colour, n: normal xy + roughness }. */
 export const loadMat = async (key) => { const [c, n] = await Promise.all([loadTex(key + '_c', { srgb: true }), loadTex(key + '_n')]); return { c, n }; };
 export const loadGLB = (n) => memo('g' + n, async () => { const g = await new GLTFLoader().loadAsync(`${BASE}models/${n}.glb`); const r = {}; g.scene.updateMatrixWorld(true); g.scene.traverse((o) => { if (o.isMesh) { o.geometry.applyMatrix4(o.matrixWorld); o.geometry.userData.shared = true; r[o.name] = o.geometry; } }); r.scene = g.scene; r.gltf = g; return r; });

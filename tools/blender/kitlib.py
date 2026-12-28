@@ -182,6 +182,32 @@ def flow(o, at, far, power=1.4):
     l = o.data.uv_layers.new(name='UVMap') if not o.data.uv_layers else o.data.uv_layers[0]; A = Vector(at)
     for q in o.data.loops: d = min(1, (o.data.vertices[q.vertex_index].co - A).length / far); l.data[q.index].uv = (d ** power, 0)
     return o
+# ---------- small parts for hats and costumes
+PI = math.pi; sin, cos = math.sin, math.cos
+def ring(z, a, b, n=48, y=0., f=None): # ellipse; f(angle) -> (outwards, up). The front is at angle -90 degrees
+    r = []
+    for k in range(n): t = k / n * 2 * PI; d, h = f(t) if f else (0, 0); r.append(((a + d) * cos(t), y + (b + d) * sin(t), z + h))
+    return r
+def by(o, mats, fn): o.data.materials.clear(); [o.data.materials.append(m) for m in mats]; [setattr(p, 'material_index', int(fn(p.center))) for p in o.data.polygons]; return o
+def aim(o, d, at=(0, 0, 0)): o.data.transform(Matrix.Translation(at) @ Vector((1, 0, 0)).rotation_difference(Vector(d)).to_matrix().to_4x4()); return o # a lathe along X, turned towards d
+def scale(o, s): o.data.transform(Matrix.Diagonal((*s, 1))); return o
+def ball(at, r, m, seg=14): return lathe([(-r * cos(k / 8 * PI), max(.0001, r * sin(k / 8 * PI))) for k in range(9)], m, seg, 'Z', at, 'ball', 80)
+def strip(pts, wide, m, thick=.004, side=(1, 0, 0)): # a band along points; wide: number or f(0-1)
+    P = [Vector(p) for p in pts]; n = len(P); S = Vector(side).normalized(); w = wide if callable(wide) else (lambda t: wide); v = []
+    for i, p in enumerate(P): v += [p - S * w(i / (n - 1)) / 2, p + S * w(i / (n - 1)) / 2]
+    return solid(mesh('strip', v, [(i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) for i in range(n - 1)], m, 60), thick)
+def path(pts, n=8): # smooth line through points
+    P = [Vector(p) for p in pts]; o = []
+    for i in range(len(P) - 1):
+        p0, p1, p2, p3 = P[max(0, i - 1)], P[i], P[i + 1], P[min(len(P) - 1, i + 2)]
+        for k in range(n): t = k / n; o.append(((p1 * 2) + (p2 - p0) * t + (p0 * 2 - p1 * 5 + p2 * 4 - p3) * t * t + (p1 * 3 - p0 - p2 * 3 + p3) * t ** 3) * .5)
+    return o + [P[-1]]
+def fur(c, a, b, r, m, n=40, z=.0, seed=1): # a fluffy roll round the head
+    rnd = np.random.RandomState(seed); return blob('fur', (c[0] - a - r * 2, c[1] - b - r * 2, c[2] - r * 2), (c[0] + a + r * 2, c[1] + b + r * 2, c[2] + r * 2), .004, [(ell((c[0] + a * cos(k / n * 2 * PI), c[1] + b * sin(k / n * 2 * PI), c[2] + rnd.uniform(-1, 1) * r * .25), np.array((1, 1, 1)) * r * rnd.uniform(.8, 1.08)), 0, .008) for k in range(n)], [m], 2600)
+def rot3x(a): return np.array([[1, 0, 0], [0, cos(a), -sin(a)], [0, sin(a), cos(a)]])
+def scale3(o, s, at): o.data.transform(Matrix.Translation(at) @ Matrix.Diagonal((*s, 1))); return o
+def star(at, r, d, m, inner=.42, n=5):
+    v = [(.0, 0, 0)] + [((r if k % 2 == 0 else r * inner) * sin(k / n * PI), 0, (r if k % 2 == 0 else r * inner) * cos(k / n * PI)) for k in range(n * 2)]; v += [(0, -.0035, 0)]; f = [(11 if n == 5 else 2 * n + 1, 1 + k, 1 + (k + 1) % (2 * n)) for k in range(2 * n)] + [(0, 1 + (k + 1) % (2 * n), 1 + k) for k in range(2 * n)]; o = mesh('star', v, f, m, 20); o.data.transform(Matrix.Translation(at) @ Vector((0, -1, 0)).rotation_difference(Vector(d)).to_matrix().to_4x4()); return o
 def outward(o, c, sign=1):
     """Turns an open shell so that it faces away from the point c (sign 1) or towards it (-1)."""
     if sum((p.center - Vector(c)).dot(p.normal) * p.area for p in o.data.polygons) * sign < 0: o.data.flip_normals()

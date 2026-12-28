@@ -64,7 +64,7 @@ The right thumb moves the vehicle, the left thumb moves the rider. The sticks ap
 
 Coins lie on every road, always in the same places: inside and outside of bends, in waves on straights, in the air behind jumps. Red ones count five. They are yours when you reach the finish.
 
-The shop takes only these coins: 20 helmets and hats, from a propeller cap for 60 to a crown for 900. Everything can be tried on before you buy it.
+The shop takes only these coins: 20 helmets and hats, from a propeller cap for 60 to a crown for 900, and 18 suits, from pyjamas with bunny slippers for 100 to solid gold for 1,000. Everything can be tried on before you buy it.
 
 Each stage has three stars: a time, a score and a stage goal. Stars unlock stages and vehicles. Some stages also want a place among the first three on an earlier stage, and the last one wants a win. Rivals can be set to easy, normal or hard; a place counts at any level.
 

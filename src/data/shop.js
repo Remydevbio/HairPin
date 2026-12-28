@@ -25,7 +25,29 @@ export const HATS = [
   { id: 'disco', name: 'Disco Ball', price: 650, note: 'Four hundred mirrors. Keeps turning when the music stops.', spin: [0.12, 0.004] },
   { id: 'crown', name: 'Crown', price: 900, note: 'Gold, velvet and rubies, for the king or queen of the mountain.', over: true, loose: 0.3 },
 ].map((o) => ({ ...o, kind: 'hat', key: 'hat_' + o.id }));
+/** Suits: colours in assets/tex/suit_<id>.webp, painted by tools/assets/suits.py. parts: capes, shells and tails from models/suit_<id>.glb; back: shown from behind; glow: light parts shine in the dark; ink: colour of the race number on the back. */
+export const SUITS = [
+  { id: 'pyjamas', name: 'Pyjamas', price: 100, note: 'With bunny slippers. Straight out of bed and down the hill.', parts: true },
+  { id: 'hawaii', name: 'Holiday', price: 120, note: 'Flower shirt, shorts and a garland. Sunburn included.', parts: true },
+  { id: 'worker', name: 'Roadworks', price: 130, note: 'You can be seen from the next valley.', parts: true },
+  { id: 'cow', name: 'Cow', price: 150, note: 'Knows every meadow on the way down.', parts: true },
+  { id: 'convict', name: 'Convict', price: 160, note: 'Got away. Still getting away.', ink: '#161618', parts: true },
+  { id: 'chef', name: 'Chef', price: 180, note: 'White jacket, checked trousers, tomato on the apron.', parts: true },
+  { id: 'tux', name: 'Dinner Jacket', price: 200, note: 'The tails come out when you stand up.', parts: true },
+  { id: 'ballet', name: 'Ballerina', price: 220, note: 'A pirouette is only a 360 with better manners.', parts: true },
+  { id: 'bee', name: 'Bee', price: 240, note: 'Wings, stinger and a fluffy collar.', parts: true },
+  { id: 'skeleton', name: 'Skeleton', price: 260, note: 'The bones glow at night.', glow: 0.5 },
+  { id: 'ninja', name: 'Ninja', price: 300, note: 'Two swords on the back. Nobody hears you drift.', parts: true },
+  { id: 'turtle', name: 'Turtle', price: 320, note: 'Slow and steady did not win this race.', back: true, parts: true },
+  { id: 'hero', name: 'Superhero', price: 380, note: 'Captain Hairpin! The cape swings out in every slide.', parts: true },
+  { id: 'santa', name: 'Santa', price: 400, note: 'Forty stages in one night, with the sack.', parts: true },
+  { id: 'dino', name: 'Dinosaur', price: 450, note: 'Spikes, claws and a tail that steers along.', back: true, parts: true },
+  { id: 'knight', name: 'Armour', price: 550, note: 'Steel plates, tabard and shield. Goes well with the helmet.', parts: true },
+  { id: 'astro', name: 'Astronaut', price: 650, note: 'Backpack, hoses and lamps. One small slide for man.', parts: true },
+  { id: 'gold', name: 'Solid Gold', price: 1000, note: 'You found a lot of coins. Now you look like one.', parts: true },
+].map((o) => ({ ...o, kind: 'suit', key: 'suit_' + o.id }));
 /** Shelves of the shop: what is worn there when nothing is bought, and what can be had. */
-export const SHELVES = [{ kind: 'hat', name: 'Helmets and hats', own: { id: '', kind: 'hat', key: 'hat_none', name: 'Race Helmet', price: 0, note: 'Light, safe and in the colours of your suit.' }, goods: HATS }];
+export const SHELVES = [{ kind: 'hat', name: 'Helmets and hats', own: { id: '', kind: 'hat', key: 'hat_none', name: 'Race Helmet', price: 0, note: 'Light, safe and in the colours of your suit.' }, goods: HATS },
+  { kind: 'suit', name: 'Suits', own: { id: '', kind: 'suit', key: 'suit_none', name: 'Race Suit', price: 0, note: 'Leather in the colours of your vehicle, with your number on the back.' }, goods: SUITS }];
 export const shelfOf = (kind) => SHELVES.find((s) => s.kind === kind) ?? SHELVES[0];
 export const wareOf = (kind, id) => shelfOf(kind).goods.find((o) => o.id === id);
