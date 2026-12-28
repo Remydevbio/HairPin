@@ -38,11 +38,17 @@ const STUNTS = {
       footL: [0.03, 0.228, 0.3], footR: [0.03, 0.27, -0.36], toeL: 0, toeR: 0, twistL: -1.05, twistR: -1.4, kneeL: [-0.9, 0.6, 0.45], kneeR: [-0.95, 0.5, 0.1] };
   },
   sofa: (t) => ({ hips: [-0.14, 1.02, -0.36], hip: [0, 3.14, 1.45], chest: [0, 3.14, 0.92], head: [0.05, 3.0 + sin(t * 1.7) * 0.2, 0.25], handR: [0.47, 1.36, -0.4], palmR: [0.05, 1, 0], gripR: 0.3, faceR: [-1, 0.2, 0], elbowR: [0.6, -1, 0], handL: [-0.2, 1.21, -0.48], palmL: [-1, -0.25, -0.2], gripL: 0.15, faceL: [0, -1, 0], elbowL: [0.2, 0.6, -1], footR: [-0.92, 0.96, -0.36], footL: [-0.64, 0.97 + Math.max(0, sin(t * 2.6)) * 0.02, -0.5], toeL: -0.4, toeR: -0.2, twistL: -2.2, twistR: -1.9, kneeR: [0, 0.2, -1], kneeL: [0.1, 1, -0.6] }),
-  donut: (t) => ({ hips: [0, 0.46, -0.24], hip: [1.45, 0, sin(t * 5) * 0.06], chest: [1.2, 0, 0], head: [0.15, 0, 0], ...POINT, ...both({ knee: [0.15, -1, 0.1], palm: [0.5, 0.1, -1], elbow: [0.7, 0.7, 0.2] }), handL: [0.56, 0.52 + sin(t * 9) * 0.09, -0.24], handR: [-0.56, 0.52 + sin(t * 9) * 0.09, -0.24], footL: [0.15, 0.56 + sin(t * 10) * 0.05, -1.02], footR: [-0.15, 0.56 - sin(t * 10) * 0.05, -1.02] }),
+  // on the hands, holding the two handles; the legs open and close and catch every wobble
+  donut: (t, k) => {
+    const st = clamp((k.steerV ?? 0) * 1.4, -1, 1), a = sin(t * 2.3) * 0.05 + sin(t * 3.7) * 0.025 + st * 0.12, b = sin(t * 1.7) * 0.05, split = 0.2 + 0.5 * smooth(-0.5, 0.8, sin(t * 1.25 - 0.9)), wide = 0.08 + 0.34 * smooth(0.2, 0.9, sin(t * 1.25 + 1.9)), up = 1.42 + sin(t * 4.6) * 0.012, x = a * 0.5, z = 0.03 + b * 0.5, leg = (side, f) => { const l = 0.74 - (side < 0 ? 0.13 * (split - 0.2) : 0); return [x + side * (0.09 + l * Math.sin(wide)) + a * 1.6, up + l * Math.cos(wide) * Math.cos(f), z + l * Math.sin(f) + b]; };
+    return { hips: [x, up, z], hip: [Math.PI + 0.1 + b, 0, a * 0.8], chest: [Math.PI - 0.08 + b * 0.5, 0, a * 0.4], head: [Math.PI - 0.62, sin(t * 1.1) * 0.25, 0], ...POINT, footL: leg(1, split), footR: leg(-1, -split * 1.1), kneeL: [0.25, 0, -1], kneeR: [-0.25, 0, -1], elbowL: [0.8, 0.1, -0.6], elbowR: [-0.8, 0.1, -0.6] };
+  },
   skate: (t) => { const s = sin(t * 3.4) * 0.09; return { hips: [0.05 + s * 0.3, 1.2, -0.36], hip: [0.08, 0, s * 0.6], chest: [0.12, 0, s], head: [0, 0, 0], handL: [0.66, 1.68 - s * 1.2, -0.28], handR: [-0.6, 1.68 + s * 1.2, -0.28], palmL: [1, 0.15, 0.1], palmR: [-1, 0.15, 0.1], ...FLAT, elbowL: [0.2, -1, -0.2], elbowR: [-0.2, -1, -0.2], footL: [0.05, 0.47, -0.4], toeL: 0, kneeL: [0.1, 0, 1], footR: [0.0, 0.87, -0.36], toeR: -0.9, kneeR: [-0.7, 0.3, 1] }; },
 };
+/** On the way into a stunt: face down over the tube, before the legs go up. */
+const VIA = { donut: { hips: [0, 0.86, -0.2], hip: [1.75, 0, 0], chest: [1.55, 0, 0], head: [1.0, 0, 0], ...POINT, ...both({ foot: [0.13, 1.2, -0.84], knee: [0.15, -1, -0.2], elbow: [0.9, 0.2, -0.5] }) } };
 /** How much higher the camera goes, so that the road stays in sight. */
-export const TALL = { kart: 0.5, skate: 0.8, cart: 0.35, sofa: 0.35, soapbox: 0.1, trike: 0.25, chair: 0.2, donut: 0.1, tub: 0.1, luge: 0.75 };
+export const TALL = { kart: 0.5, skate: 0.8, cart: 0.35, sofa: 0.35, soapbox: 0.1, trike: 0.25, chair: 0.2, donut: 1.1, tub: 0.1, luge: 0.75 };
 
 /**
  * For a bend to the left, mirrored for the other side.
@@ -90,7 +96,7 @@ export function moveRider(p, id, how, k, s, t, wide) {
   // spinning: curled up or legs out
   const curl = k.curl ?? 0, near = { kart: 0.13, sofa: 0.24 }[id] ?? 0.36; if (curl > 0.02) blend(p, { chest: [p.hip[0] + 0.62, p.chest[1], p.chest[2]], head: [0.5, 0, 0], ...both({ foot: [0.09, p.hips[1] + 0.1, p.hips[2] + near], free: 1, point: 0.5 }) }, smooth(0, 0.7, curl)); else if (curl < -0.02) { const up = RIM[id] ?? 0; blend(p, { hips: [0, p.hips[1] + up, p.hips[2]], ...both({ foot: [0.54, p.hips[1] + 0.14 + up, p.hips[2] + 0.52], free: 0.7, point: 0.4 }), chest: [p.hip[0] - (up ? 0.1 : 0.3), 0, 0] }, smooth(0, 0.7, -curl)); }
   _push(p, id, how, k, s, wide);
-  const w = smooth(0, 1, k.stunt ?? 0); if (w > 0) blend(p, STUNTS[id](t, k), w);
+  const w = smooth(0, 1, k.stunt ?? 0); if (w > 0) { const via = VIA[id]; if (via) blend(p, via, smooth(0, 0.5, k.stunt)); blend(p, STUNTS[id](t, k), via ? smooth(0.35, 1, k.stunt) : w); }
   _strike(p, k, S); _stagger(p, k, id === 'tub' || id === 'soapbox' || id === 'cart' ? 0.5 : 1);
   const b = k.bail ?? 0; if (b > 0) { // dragged behind, holding on, then up again
     const r = smooth(0, 0.5, b) * smooth(1.5, 1.32, b), j = sin(t * 23) * 0.03, T = TOW[id], z = T[2] - 0.92; blend(p, { hips: [sin(t * 9) * 0.1, 0.17 + Math.abs(j), z], hip: [1.5, 0, sin(t * 7) * 0.3], chest: [1.3, 0, sin(t * 7) * 0.2], head: [0.1, 0, 0], ...POINT, ...both({ hand: T, palm: [0, 0.1, 1], face: [0, -1, 0], elbow: [1, -0.1, -0.1], knee: [0.4, -1, 0] }), footL: [0.22, 0.17 + Math.max(0, j) * 3, z - 0.76], footR: [-0.2, 0.17 - Math.min(0, j) * 3, z - 0.74] }, r);
