@@ -43,6 +43,7 @@ LOOK=<folder> blender -b --disable-autoexec -P tools/blender/rider.py     # only
 ```sh
 CHROME=<browser> node tools/dev/poses.mjs <out> '{"stunt":1}' stunt
 CHROME=<browser> node tools/dev/sheet.mjs <out.jpg> stunt,foot,hang trike,kart 0.75,2.6 2    # many poses on one picture, close up
+CHROME=<browser> node tools/dev/limbs.mjs [vehicles] [moves]    # limbs that go through the vehicle, hands that miss, boots under the road
 ```
 
 ## Rivals
