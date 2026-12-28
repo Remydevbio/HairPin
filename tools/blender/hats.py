@@ -2,27 +2,9 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kitlib import *
-ID = sys.argv[sys.argv.index('--') + 1]; reset(); PI = math.pi; N = {}; sin, cos = math.sin, math.cos
+ID = sys.argv[sys.argv.index('--') + 1]; reset(); N = {}
 PAINT, PAINT2 = mat('paint', '#d9480f', .3), mat('paint2', '#f2efe6', .32); BLACK = mat('black', '#141416', .5); KNIT = mat('knit_cloth', '#1b1c20', .9); GOLD = mat('gold', '#e8b23a', .22, 1.); BRASS = mat('brass', '#c08a3e', .32, .95); STEEL = mat('steel', '#c3c7cc', .26, .97); IRON = mat('iron', '#767b82', .4, .9); WHITE = mat('white', '#f3f0e8', .4); LINEN = mat('white_cloth', '#f4f1ea', .85); GLASS = mat('glass', '#0b0c0e', .06)
 def node(name, objs, origin=(0, 0, 0)): N[name] = join(name, objs, origin)
-def ring(z, a, b, n=48, y=0., f=None): # ellipse; f(angle) -> (outwards, up). The front is at angle -90 degrees
-    r = []
-    for k in range(n): t = k / n * 2 * PI; d, h = f(t) if f else (0, 0); r.append(((a + d) * cos(t), y + (b + d) * sin(t), z + h))
-    return r
-def by(o, mats, fn): o.data.materials.clear(); [o.data.materials.append(m) for m in mats]; [setattr(p, 'material_index', int(fn(p.center))) for p in o.data.polygons]; return o
-def aim(o, d, at=(0, 0, 0)): o.data.transform(Matrix.Translation(at) @ Vector((1, 0, 0)).rotation_difference(Vector(d)).to_matrix().to_4x4()); return o # a lathe along X, turned towards d
-def scale(o, s): o.data.transform(Matrix.Diagonal((*s, 1))); return o
-def ball(at, r, m, seg=14): return lathe([(-r * cos(k / 8 * PI), max(.0001, r * sin(k / 8 * PI))) for k in range(9)], m, seg, 'Z', at, 'ball', 80)
-def strip(pts, wide, m, thick=.004, side=(1, 0, 0)): # a band along points; wide: number or f(0-1)
-    P = [Vector(p) for p in pts]; n = len(P); S = Vector(side).normalized(); w = wide if callable(wide) else (lambda t: wide); v = []
-    for i, p in enumerate(P): v += [p - S * w(i / (n - 1)) / 2, p + S * w(i / (n - 1)) / 2]
-    return solid(mesh('strip', v, [(i * 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) for i in range(n - 1)], m, 60), thick)
-def path(pts, n=8): # smooth line through points
-    P = [Vector(p) for p in pts]; o = []
-    for i in range(len(P) - 1):
-        p0, p1, p2, p3 = P[max(0, i - 1)], P[i], P[i + 1], P[min(len(P) - 1, i + 2)]
-        for k in range(n): t = k / n; o.append(((p1 * 2) + (p2 - p0) * t + (p0 * 2 - p1 * 5 + p2 * 4 - p3) * t * t + (p1 * 3 - p0 - p2 * 3 + p3) * t ** 3) * .5)
-    return o + [P[-1]]
 def head(goggles=True, lens='#ff8a1c', frame=PAINT, scarf=None, m=KNIT):
     """What is under a hat: a knitted hood and ski goggles, so nobody needs a face. scarf: colour of a bandit's kerchief."""
     skull = [(ell((0, .012, .022), (.088, .110, .108)),), (ell((0, -.035, -.055), (.066, .078, .07)), 0, .04), (caps((0, -.100, -.012), (0, -.110, -.03), .012, .016), 0, .02), (caps((0, .02, -.07), (0, .03, -.175), .066, .074), 0, .03)]
@@ -38,8 +20,6 @@ def head(goggles=True, lens='#ff8a1c', frame=PAINT, scarf=None, m=KNIT):
             return decimate(F.mesh(n, [m]), tris)
         nose = [caps((0, -.12, -.032), (0, -.14, -.03), .016)]; r += [b, s, patch(.012, .008, frame, 'frame', 1300), patch(.0075, 0, mat('lens', lens, .1, .85), 'lens', 700)]
     return r
-def fur(c, a, b, r, m, n=40, z=.0, seed=1): # a fluffy roll round the head
-    rnd = np.random.RandomState(seed); return blob('fur', (c[0] - a - r * 2, c[1] - b - r * 2, c[2] - r * 2), (c[0] + a + r * 2, c[1] + b + r * 2, c[2] + r * 2), .004, [(ell((c[0] + a * cos(k / n * 2 * PI), c[1] + b * sin(k / n * 2 * PI), c[2] + rnd.uniform(-1, 1) * r * .25), np.array((1, 1, 1)) * r * rnd.uniform(.8, 1.08)), 0, .008) for k in range(n)], [m], 2600)
 
 def cap():
     cols = [mat(n, c, .75) for n, c in (('red_cloth', '#d62a2a'), ('yellow_cloth', '#f4bd16'), ('blue_cloth', '#1f62c9'), ('green_cloth', '#219a52'))]; puff = lambda t: (.0035 * abs(sin(t * 4)) ** .5, 0)
@@ -60,7 +40,6 @@ def duck():
     k = blob('beak', (-.08, -.2, z + .1), (.08, -.06, z + .2), .0025, [(ell((0, -.125, z + .156), (.036, .042, .0095), rot3x(-.12)),), (ell((0, -.12, z + .143), (.028, .034, .008), rot3x(.12)), 0, .003), (ell((0, -.108, z + .158), (.026, .02, .018)), 0, .008)], [O], 900)
     eyes = [aim(lathe([(-.004, .0001), (-.002, .0135), (.003, .011), (.005, .0001)], WHITE, 16), (s * .72, -.66, .28), (s * .041, -.105, z + .183)) for s in (1, -1)] + [aim(lathe([(0, .0001), (.0, .008), (.004, .006), (.005, .0001)], GLASS, 14), (s * .72, -.66, .28), (s * .0432, -.107, z + .184)) for s in (1, -1)]
     node('hat', [b, k] + eyes + [scale(lathe([(z - .02, 1.02), (z + .004, .98), (z + .004, .8)], mat('blackrub', '#1a1a1b', .8), 32, 'Z'), (.05, .068, 1))])
-def rot3x(a): return np.array([[1, 0, 0], [0, cos(a), -sin(a)], [0, sin(a), cos(a)]])
 def brim(z, a, b, wide, up, dip, m, thick=.005, n=64, y=.012, k=6): # hat brim, sides rolled up by `up`, front and back dipping by `dip`
     return solid(loft([ring(z, a + wide * i / k, b + wide * i / k, n, y, lambda t, i=i: (0, up * (i / k) ** 1.7 * cos(t) ** 2 - dip * (i / k) * sin(t) ** 2)) for i in range(k + 1)], m, cap=False, smooth=80), thick)
 def felt(top, a, b, taper, crease, dents, m, z0=.045, tris=2200, y=.012):
@@ -111,7 +90,6 @@ def pirate():
     def skull(at, s): x, y, z = at; d = lambda a, b: (x + a * s, y, z + b); return [scale3(ball((0, 0, 0), .024, B, 18), (1, .45, .95), d(0, .004)), block(d(0, -.02), (.024, .014, .016), B, .005), *[scale3(ball((0, 0, 0), .0066, F, 10), (1, .6, 1), (x + a * s, y - .009 * (1 if s > 0 else -1), z + .001)) for a in (.0095, -.0095)], *[tube([d(-.045, q * .026 - .012), d(.045, q * -.026 - .012)], .0052, B, 8, bend=0) for q in (1, -1)], *[ball(d(a * .046, b * .027 - .012), .0075, B, 8) for a in (1, -1) for b in (1, -1)]]
     band = scale(lathe([(-.005, 1.0), (.0, 1.04), (.06, 1.05), (.066, 1.0)], R, 48, 'Z'), (.0955, .1175, 1)); move(band, (0, .012, .01)); feather = [flow(strip(path([(.1, .03, .1), (.15, .06, .2), (.16, .13, .26), (.15, .21, .255)]), lambda t: .012 + .062 * sin(min(1, t * 1.02) * PI) ** .7, mat('feather_cloth_flow', '#d9362f', .8), .004, (.75, .5, .2)), (.1, .03, .1), .3)]
     node('hat', head(lens='#d8a11c', frame=mat('dark', '#26262a', .4)) + [felt(.165, .1, .122, .12, .0, [], F, .05, 1200), br, tube(e, .0055, GOLD, 8, closed=True, bend=0), band, ball((.085, .1, .02), .017, R)] + skull((0, -.17, .125), 1) + skull((0, .172, .135), -1) + feather + [flow(strip(path([(.085, .1, .02), (.1, .15, -.01 - .03 * k), (.1 + .02 * k, .21, -.03 - .05 * k)]), lambda t: .02 + .03 * t, mat('scarf_cloth_flow', '#b3202a', .8), .003), (.085, .1, .02), .13) for k in (0, 1)] + [scale3(ball((0, 0, 0), .03, mat('patch_leather', '#121214', .6), 18), (1, .35, 1), (.036, -.131, .012))])
-def scale3(o, s, at): o.data.transform(Matrix.Translation(at) @ Matrix.Diagonal((*s, 1))); return o
 def pumpkin():
     O = mat('pumpkin', '#e8720c', .42); G = mat('glowin', '#ffb52a', .8, 0, 3.2); S = mat('stem', '#5d7a2c', .75); c = np.array((0, .005, .012))
     def body(k): # ribbed ball
@@ -135,8 +113,6 @@ def tophat():
     tie = [blob('bow', (-.1, -.17, -.2), (.1, -.08, -.1), .0025, [(ell((s * .038, -.118, -.15), (.034, .012, .024)), 0, .004) for s in (1, -1)] + [(ell((0, -.122, -.15), (.012, .013, .013)), 0, .004)], [mat('paint_cloth', '#d9480f', .7)], 700)]; mono = [aim(lathe([(-.004, .026), (.004, .029), (.006, .026), (.0, .023)], GOLD, 28), (0, -1, 0), (.038, -.137, .012)), tube([(.064, -.137, .008), (.078, -.13, -.04), (.07, -.115, -.1), (.03, -.11, -.14)], .0018, GOLD, 6)]
     whisk = [blob('mou', (-.1, -.16, -.08), (.1, -.09, .0), .0022, [(caps((0, -.13, -.044), (s * .035, -.126, -.05), .009, .008), 0, .004) for s in (1, -1)] + [(caps((s * .035, -.126, -.05), (s * .066, -.115, -.034), .008, .003), 0, .004) for s in (1, -1)], [mat('mou_cloth', '#3a2416', .8)], 700)]
     node('hat', head(lens='#2b2e36', frame=mat('dark', '#26262a', .4)) + [body, band, b, tube(e, .0055, S, 8, closed=True, bend=0)] + bow + tie + mono + whisk)
-def star(at, r, d, m, inner=.42, n=5):
-    v = [(.0, 0, 0)] + [((r if k % 2 == 0 else r * inner) * sin(k / n * PI), 0, (r if k % 2 == 0 else r * inner) * cos(k / n * PI)) for k in range(n * 2)]; v += [(0, -.0035, 0)]; f = [(11 if n == 5 else 2 * n + 1, 1 + k, 1 + (k + 1) % (2 * n)) for k in range(2 * n)] + [(0, 1 + (k + 1) % (2 * n), 1 + k) for k in range(2 * n)]; o = mesh('star', v, f, m, 20); o.data.transform(Matrix.Translation(at) @ Vector((0, -1, 0)).rotation_difference(Vector(d)).to_matrix().to_4x4()); return o
 def wizard():
     B = mat('robe_cloth', '#2b2a86', .85); W = mat('beard_cloth', '#e9e6dd', .9); sp = [(0, .012, .05), (0, .014, .13), (.004, .03, .21), (.012, .075, .275), (.02, .14, .3), (.022, .195, .27)]; rad = lambda t: .118 * (1 - t) ** .9 + .007 + .0055 * sin(t * 34) * (1 - t) * min(1, t * 5)
     c = tube(sp, rad, B, 40, bend=12); T = tree([c]); st = []

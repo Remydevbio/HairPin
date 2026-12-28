@@ -3,7 +3,7 @@ import { SHELVES, wareOf } from '../data/shop.js';
 const KEY = 'hairpin-save-1';
 /** Drift sensitivity of somebody who has not touched the setting. */
 export const DRIFT = 0.25;
-const FRESH = () => ({ v: 1, stages: {}, toy: 'trike', livery: 0, mode: 'race', seen: [], school: [], open: [], last: 'meadow', coins: 0, owned: [], wear: { hat: '' }, set: { quality: 'auto', assist: 0.25, view: 0, sound: 0.8, music: 0.5, shake: 1, stick: 1, drift: DRIFT, level: 1 } });
+const FRESH = () => ({ v: 1, stages: {}, toy: 'trike', livery: 0, mode: 'race', seen: [], school: [], open: [], last: 'meadow', coins: 0, owned: [], wear: { hat: '', suit: '' }, set: { quality: 'auto', assist: 0.25, view: 0, sound: 0.8, music: 0.5, shake: 1, stick: 1, drift: DRIFT, level: 1 } });
 const num = (x, lo, hi, d) => (Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
 /** Checks everything that comes from storage: a damaged or edited save must never break the game. */
 export function clean(raw) {
