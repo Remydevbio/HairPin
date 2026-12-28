@@ -1,7 +1,8 @@
 """Modelling helpers. Forward is -Y, up is Z (glTF export turns that into +Z forward, +Y up). The rider's left is +X."""
-import bpy, bmesh, math, os
+import bpy, bmesh, math, os, json
 import numpy as np
 from mathutils import Matrix, Vector, Quaternion
+from mathutils.bvhtree import BVHTree
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')); OUT = os.path.join(ROOT, 'public', 'assets', 'models'); RAW = os.path.join(ROOT, '.cache', 'toys')
 os.makedirs(RAW, exist_ok=True)
 
@@ -77,7 +78,7 @@ def tube(pts, r, m, seg=10, name='tube', bend=6, closed=False, cap=True):
     for i in range(n if closed else n - 1):
         for k in range(seg): a, b = i * seg + k, i * seg + (k + 1) % seg; c, d = ((i + 1) % n) * seg + k, ((i + 1) % n) * seg + (k + 1) % seg; f.append((a, b, d, c))
     if not closed and cap: f += [tuple(range(seg))[::-1], tuple(range((n - 1) * seg, n * seg))]
-    return mesh(name, v, f, m, 50)
+    o = mesh(name, v, f, m, 50); p = o.data.polygons; k = min(range(len(p)), key=lambda i: (p[i].center - (path[0] + path[1]) / 2).length if len(p[i].vertices) == 4 else 9e9); c = (path[0] + path[1]) / 2; o.data.flip_normals() if p[k].normal.dot(p[k].center - c) < 0 else None; return o
 def lathe(prof, m, seg=36, axis='X', at=(0, 0, 0), name='lathe', smooth=38, closed=False):
     """prof: (along the axis, radius) pairs."""
     v, f = [], []; n = len(prof)
@@ -144,12 +145,70 @@ def bake(hi, lo, size, name, ids=None, cage=.012, uv=True):
         a = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(a); out[kind] = a.reshape(size, size, 4)[..., :3]; lo.data.materials.clear(); [lo.data.materials.append(k) for k in keep]; lo.data.polygons.foreach_set('material_index', pm)
     def save(a, f): i = bpy.data.images.new('s', size, size); i.colorspace_settings.name = 'Non-Color'; b = np.ones((size, size, 4), np.float32); b[..., :3] = a; i.pixels.foreach_set(b.ravel()); i.file_format = 'PNG'; i.filepath_raw = f; i.save()
     save(np.dstack([out['NORMAL'][..., 0], out['NORMAL'][..., 1], out['AO'][..., 0]]), f'{RAW}/{name}_n.png'); ids and save(out['EMIT'], f'{RAW}/{name}_m.png')
+def outward(o, c, sign=1):
+    """Turns an open shell so that it faces away from the point c (sign 1) or towards it (-1)."""
+    if sum((p.center - Vector(c)).dot(p.normal) * p.area for p in o.data.polygons) * sign < 0: o.data.flip_normals()
+    return o
+def tree(objs):
+    v, f = [], []
+    for o in objs: n = len(v); v += [o.matrix_world @ q.co for q in o.data.vertices]; f += [[i + n for i in p.vertices] for p in o.data.polygons]
+    return BVHTree.FromPolygons(v, f)
+CELLS = json.load(open(os.path.join(ROOT, 'tools', 'assets', 'stickers.json')))
+def decal(on, at, right, up, size, what, base=None, n=None, off=.0012, m=None, trim=False):
+    """A sticker that follows the surface of the objects `on`. right, up: as the reader sees it; what: a name in stickers.json, 'number' (the race number) or None (plain colour m); trim: leave out what hangs over the edge."""
+    R, U = Vector(right).normalized(), Vector(up).normalized(); U = (U - R * U.dot(R)).normalized(); O = R.cross(U); T = tree(on if isinstance(on, (list, tuple)) else [on]); nx, ny = n or (max(2, round(size[0] / .025)), max(2, round(size[1] / .025))); v, uv, miss = [], [], []
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            s, t = i / nx, j / ny; h = T.ray_cast(Vector(at) + R * (s - .5) * size[0] + U * (t - .5) * size[1] + O * .4, -O, .8); miss += [(s, t)] if h[0] is None else []; v.append(None if h[0] is None else h[0] + (h[1] if h[1].dot(O) > 0 else -h[1]) * off); c = CELLS.get(what, (0, 0, 8, 8)); uv.append(((c[0] + s * c[2]) / 8, 1 - (c[1] + (1 - t) * c[3]) / 8))
+    if miss and not trim: raise SystemExit(f'sticker {what} at {at} hangs over the edge: {miss[:4]} ({len(miss)})')
+    me = bpy.data.meshes.new('decal'); quads = [(j * (nx + 1) + i, j * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i + 1, (j + 1) * (nx + 1) + i) for j in range(ny) for i in range(nx)]; keep = sorted({k for q in quads if all(v[k] is not None for k in q) for k in q}); to = {k: i for i, k in enumerate(keep)}; quads = [tuple(to[k] for k in q) for q in quads if all(k in to for k in q)]; v = [v[k] for k in keep]; uv = [uv[k] for k in keep]; me.from_pydata(v, [], quads); me.update(); l = me.uv_layers.new(name='UVMap')
+    for k, q in enumerate(me.loops): l.data[k].uv = uv[q.vertex_index]
+    col = tuple(next(x for x in base.node_tree.nodes if x.type == 'BSDF_PRINCIPLED').inputs['Base Color'].default_value)[:3] if base else (0, 0, 0); mt = m or (mat('plate_' + (base.name.split('_')[0] if base else 'white'), '#f4f2ec', .32) if what == 'number' else mat('sticker_' + (base.name.split('_')[0] if base else 'paint'), '#141416', .32)); me.materials.append(mt); me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); return link(bpy.data.objects.new('decal', me))
+def corners(nodes, reach=.32, rays=40):
+    """How much of the sky every point sees, 0-1: dark in the corners. Wheels turn, so they only count themselves."""
+    every = tree(nodes); g = (1 + 5 ** .5) / 2; D = [(math.sqrt(1 - z * z) * math.cos(a), math.sqrt(1 - z * z) * math.sin(a), z) for z, a in ((math.sqrt(1 - (i + .5) / rays), 2 * math.pi * i / g) for i in range(rays))]
+    for o in nodes:
+        T = tree([o]) if o.name[0] in 'wc' else every; me = o.data; M = o.matrix_world; val = np.ones(len(me.vertices), np.float32)
+        def see(p, n):
+            t = n.orthogonal().normalized(); b = n.cross(t); p = M @ p + n * .003; hid = 0.
+            for x, y, z in D: h = T.ray_cast(p, t * x + b * y + n * z, reach); hid += 0. if h[0] is None else 1 - (h[3] / reach) ** .7
+            return 1 - hid / rays
+        for i, q in enumerate(me.vertices): val[i] = see(q.co, q.normal)
+        mid = {} # long edges (pipes that end inside something): what the middle sees counts too
+        for d in me.edges:
+            a, b = (me.vertices[k] for k in d.vertices)
+            if (a.co - b.co).length > .07 and min(val[a.index], val[b.index]) < .5:
+                n = a.normal + b.normal; w = (b.co - a.co).normalized(); n -= w * n.dot(w)
+                if n.length > .2: k = see((a.co + b.co) / 2, n.normalized()); mid.setdefault(a.index, []).append(k); mid.setdefault(b.index, []).append(k)
+        for i, k in mid.items(): val[i] = max(val[i], .85 * max(k))
+        e = np.empty(len(me.edges) * 2, np.int32); me.edges.foreach_get('vertices', e); e = e.reshape(-1, 2); s, c = val.copy(), np.ones(len(val)); np.add.at(s, e[:, 0], val[e[:, 1]]); np.add.at(s, e[:, 1], val[e[:, 0]]); np.add.at(c, e[:, 0], 1); np.add.at(c, e[:, 1], 1); a = me.attributes.new('_ao', 'FLOAT', 'POINT'); a.data.foreach_set('value', (.5 * val + .5 * s / c).astype(np.float32))
 def show(o, colors):
     """Gives each polygon of a detailed mesh a flat glowing colour by number, for baking."""
     o.data.materials.clear()
     for c in colors: m = bpy.data.materials.new('id'); m.use_nodes = True; t = m.node_tree; t.nodes.clear(); e = t.nodes.new('ShaderNodeEmission'); e.inputs[0].default_value = (*c, 1); u = t.nodes.new('ShaderNodeOutputMaterial'); t.links.new(e.outputs[0], u.inputs[0]); o.data.materials.append(m)
 def export(name, objs):
-    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in objs]; bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + '.glb'), use_selection=True, export_apply=True, export_yup=True, export_skins=True, export_animations=False, export_image_format='NONE', export_def_bones=False); print('EXPORTED', name, sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs if o.type == 'MESH'), 'triangles')
+    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in objs]; bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + '.glb'), use_selection=True, export_apply=True, export_yup=True, export_skins=True, export_animations=False, export_image_format='NONE', export_def_bones=False, export_attributes=True); print('EXPORTED', name, sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs if o.type == 'MESH'), 'triangles')
+def slim(name):
+    """Packs a vehicle file tighter: directions and sky in bytes, picture places only where there is a picture."""
+    import struct
+    f = os.path.join(OUT, name + '.glb'); b = open(f, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); B = b[28 + n:]; out, views, acc = bytearray(), [], []; T = {5126: np.float32, 5123: np.uint16, 5125: np.uint32}; W = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3}
+    def read(i): a = j['accessors'][i]; v = j['bufferViews'][a['bufferView']]; assert 'byteStride' not in v; return a, np.frombuffer(B, T[a['componentType']], a['count'] * W[a['type']], v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(a['count'], -1)
+    def put(a, x, target, **new):
+        while len(out) % 4: out.append(0)
+        views.append({'buffer': 0, 'byteOffset': len(out), 'byteLength': x.nbytes, 'target': target} | ({'byteStride': 4} if x.dtype in (np.int8, np.uint8) else {})); out.extend(x.tobytes()); acc.append({k: v for k, v in a.items() if k in ('count', 'type', 'min', 'max', 'componentType')} | {'bufferView': len(views) - 1} | new); return len(acc) - 1
+    for m in j['meshes']:
+        for p in m['primitives']:
+            A = p['attributes']; new = {}
+            for k in A:
+                a, x = read(A[k])
+                if k == 'NORMAL': q = np.zeros((len(x), 4), np.int8); q[:, :3] = np.round(x * 127); new[k] = put(a, q, 34962, componentType=5120, normalized=True)
+                elif k == '_AO': q = np.zeros((len(x), 4), np.uint8); q[:, 0] = np.round(np.clip(x[:, 0], 0, 1) * 255); a = {k2: v for k2, v in a.items() if k2 not in ('min', 'max')}; new[k] = put(a, q, 34962, componentType=5121, normalized=True)
+                elif k == 'TEXCOORD_0' and j['materials'][p['material']]['name'].split('_')[0] not in ('plate', 'sticker'): continue
+                else: new[k] = put(a, x, 34962)
+            a, x = read(p['indices']); p['attributes'] = new; p['indices'] = put(a, x, 34963)
+    while len(out) % 4: out.append(0)
+    j.update(accessors=acc, bufferViews=views, buffers=[{'byteLength': len(out)}]); j['extensionsUsed'] = sorted({*j.get('extensionsUsed', []), 'KHR_mesh_quantization'}); j['extensionsRequired'] = sorted({*j.get('extensionsRequired', []), 'KHR_mesh_quantization'}); t = json.dumps(j, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
+    open(f, 'wb').write(struct.pack('<III', 0x46546C67, 2, 28 + len(t) + len(out)) + struct.pack('<II', len(t), 0x4E4F534A) + t + struct.pack('<II', len(out), 0x004E4942) + out); print('SLIM', name, len(b) // 1024, '->', (28 + len(t) + len(out)) // 1024, 'kB')
 def preview(path, target=(0, 0, .5), dist=3.2, angles=((35, 18),), res=(900, 700)):
     """Quick picture for checking the model."""
     s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.samples = 40; s.cycles.use_denoising = True
