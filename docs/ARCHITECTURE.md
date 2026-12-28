@@ -64,6 +64,10 @@ Seven bots (`src/sim/bot.js`) drive the same karts with the same inputs as the p
 
 `src/sim/strike.js` has the kick and the punch: who is in reach, what a hit does, and when an angry rival hits back.
 
+## Coins
+
+`src/sim/coins.js` lays them out from the shape of the road, the same way every time: `flight()` follows an ordinary player off a jump, in pipes they climb the wall as you do. About 55 coins are on offer per run; somebody who ignores them gets 10, somebody who tries 20 to 35. Prices in the shop build on that. `Run` counts them (`run.purse`), `Save.earn()` keeps them at the finish, `src/render/coins.js` draws them.
+
 ## Driving school
 
 `src/data/school.js` holds the practice road and the lessons: a piece of road, what to say, `step()` which measures progress, and `live()` which gives the words for this moment. `src/sim/school.js` runs them on top of a normal `Run` with one rival, the coach. `src/ui/thumbs.js` draws the moving thumbs or keys on the card. To try one lesson: `game.start('school', { lesson: 6 })` in the console.

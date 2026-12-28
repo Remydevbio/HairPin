@@ -19,6 +19,9 @@ export const cup = (on) => svg('svg', { viewBox: '0 0 24 24', class: `star cup${
 export const tick = () => svg('svg', { viewBox: '0 0 24 24', class: 'tick', 'aria-hidden': 'true' }, svg('path', { d: 'M4 13l5.5 5.5L20 7' }));
 export const star = (on) => svg('svg', { viewBox: '0 0 24 24', class: on ? 'star on' : 'star', 'aria-hidden': 'true' }, svg('path', { d: STAR }));
 
+/** The money of the game. */
+export const coin = () => svg('svg', { viewBox: '0 0 24 24', class: 'coin', 'aria-hidden': 'true' }, svg('circle', { cx: 12, cy: 12, r: 10.5 }), svg('path', { d: 'M8.6 17V11a3.4 3.4 0 0 1 6.8 0v2.4M15.4 17.4l-3-3.9h6z' }));
+
 /** Arrow that turns the way the road does, for the bend signs. */
 export function bendPath(angle, dir) {
   const a = Math.min(angle, 5.2), r = a > 2.2 ? 9 : 13, pts = [[0, 26], [0, 6]]; let x = 0, y = 6, t = 0; const n = 24; for (let i = 0; i < n; i++) { t += a / n; x += Math.sin(t - a / n / 2) * r * (a / n); y -= Math.cos(t - a / n / 2) * r * (a / n); pts.push([x, y]); } const out = a > 2.2 ? 11 : 8; x += Math.sin(a) * out; y -= Math.cos(a) * out; pts.push([x, y]);

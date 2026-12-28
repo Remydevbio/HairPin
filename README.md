@@ -62,6 +62,8 @@ The right thumb moves the vehicle, the left thumb moves the rider. The sticks ap
 - The slingshot looks ahead. If the next bend is near, part of it is saved as boost instead of throwing you into the wall.
 - Tap boost as the lamps turn green for a flying start.
 
+Coins lie on every road, always in the same places: inside and outside of bends, in waves on straights, in the air behind jumps. Red ones count five. They are yours when you reach the finish.
+
 Each stage has three stars: a time, a score and a stage goal. Stars unlock stages and vehicles. Some stages also want a place among the first three on an earlier stage, and the last one wants a win. Rivals can be set to easy, normal or hard; a place counts at any level.
 
 ## Stages
