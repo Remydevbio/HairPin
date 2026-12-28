@@ -1,5 +1,5 @@
 """What sticks out of the shop's suits: capes, shells, wings, tails. blender -b -P tools/blender/extras.py -- <id>   Writes public/assets/models/suit_<id>.glb.
-Modelled round the standing body; every part is named after the bone it hangs on. `_fly`: hangs straight down from its hinge and is lifted by the wind. `_tail`: swings and curls up round its bone."""
+Modelled round the standing body; every part is named after the bone it hangs on. `_fly`: hangs straight down from its hinge and is lifted by the wind. `_tail`: modelled straight back from its root; the game bends it round the seat (src/render/tail.js). `_pack`: carried on the back, makes room for a backrest. `_wingL`, `_wingR`: turn at their root."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kitlib import *
@@ -47,8 +47,8 @@ def worker():
     p = on(z, 2.15, .05); r += [tube([p + Vector((0, .0, -.17)), p + Vector((0, 0, .05))], .0105, W, 10, bend=0), block(p + Vector((0, 0, .062)), (.03, .1, .03), STEEL, .005), lathe([(-.012, .0001), (-.012, .034), (.012, .034), (.012, .0001)], T, 20, 'X', tuple(on(z, -2.1, .03) - Vector((0, 0, .03)))), tube([on(z, 2.15, .01), p + Vector((0, .02, -.02)), on(z, 2.5, .01)], .006, STEEL, 8)]; put('hips', r)
 def cow():
     P, W, K = mat('udder', '#f29aaa', .5), mat('hide_cloth', '#f7f3ec', .9), mat('tuft_cloth_flow', '#19181b', .9); c = on(.955, 0, -.012); f = [(ell((0, c.y, .945), (.07, .055, .055)),)] + [(caps((sx * .034, c.y - .035, .925 + sy * .02), (sx * .042, c.y - .078, .905 + sy * .034), .0135, .0095), 0, .012) for sx in (1, -1) for sy in (1, -1)]
-    tail = [(0, .085, .95), (0, .2, .99), (.02, .27, 1.12), (.05, .27, 1.26), (.09, .32, 1.34)]; tu = [flow(curl([tail[-1], (.12 + .02 * k, .37, 1.35 + .012 * k), (.135 + .03 * k, .41, 1.3 - .01 * k), (.13 + .03 * k, .43, 1.23)], lambda t: .005 + .017 * sin(min(1, t + .1) * PI) ** .8, K, 8), tail[-1], .2) for k in (-1, 0, 1)]
-    put('hips', [blob('udder', (-.13, c.y - .13, .84), (.13, c.y + .08, 1.03), .003, f, [P], 1300)]); put('hips_tail', [curl(tail, lambda t: .0165 - .006 * t, W)] + tu)
+    h = on(.965, PI, -.03); T = lambda d, x=0., z=0.: h + Vector((x, d, z)); tail = curl([T(d) for d in np.linspace(0, .53, 28)], lambda t: .021 - .0085 * t, W, 12, bend=0); tu = [flow(curl([T(.5), T(.55, .018 * cos(a), .018 * sin(a)), T(.62, .034 * cos(a), .034 * sin(a)), T(.685 + .02 * cos(a * 2), .02 * cos(a + .7), .02 * sin(a + .7))], lambda t: .006 + .017 * sin(min(1, t + .12) * PI) ** .8, K, 8), T(.5), .2) for a in (k / 5 * 2 * PI for k in range(5))]
+    put('hips', [blob('udder', (-.13, c.y - .13, .84), (.13, c.y + .08, 1.03), .003, f, [P], 1300)]); put('hips_tail', [tail] + tu, h)
 def convict():
     I = mat('iron', '#6c7077', .4, .9)
     for s, n in ((1, 'L'), (-1, 'R')):
@@ -79,12 +79,14 @@ def ballet():
     r.append(tube([on(.975, k / 48 * 2 * PI, .004) for k in range(48)], .011, B, 8, closed=True, bend=0)); p = on(.985, PI, .03); r += [scale3(ball((0, 0, 0), .018, B, 12), (1, .8, 1), tuple(p))] + [tube([p, p + Vector((s * .05, .02, .035)), p + Vector((s * .105, .02, .012)), p + Vector((s * .06, .02, -.02)), p], .0095, B, 8, bend=6, closed=False) for s in (1, -1)] + [strip(path([p, p + Vector((s * .03, .04, -.05)), p + Vector((s * .05, .06, -.13))]), lambda t: .02 + .014 * t, B, .004) for s in (1, -1)]
     put('hips', r)
 def bee():
-    W, V, Y, K = mat('wing_cloth_flow', '#dcecf6', .3), mat('vein_cloth_flow', '#7d93a5', .5), mat('fluff_cloth', '#ffc93a', .95), mat('sting', '#17130f', .35); c = on(1.27, PI, .005); r = []
+    W, V, Y, K = mat('wing_cloth_flow', '#dcecf6', .3), mat('vein_cloth_flow', '#7d93a5', .5), mat('fluff_cloth', '#ffc93a', .95), mat('sting', '#17130f', .35); c = on(1.27, PI, .005)
     for s in (1, -1):
+        r = []
         for q, (L_, w_, up, out) in enumerate(((.42, .15, .62, .75), (.3, .115, .05, .62))):
             d = Vector((s * out, .62, up)).normalized(); e = Vector((-s * up * .9, .1, out * .8)); e = (e - d * e.dot(d)).normalized(); o = c + Vector((s * .03, 0, -.05 * q)); wide = lambda t: w_ * sin(min(1, t * .93 + .04) * PI) ** .75 * (.45 + .75 * t); v = [[tuple(o + d * L_ * t + e * (x * wide(t) * .5 + .02 * t) + d.cross(e) * (.012 * x * x)) for x in (k / 8 * 2 - 1 for k in range(9))] for t in (i / 14 for i in range(15))]
             r.append(flow(solid(loft(v, W, cap=False, closed=False, smooth=80), .003), tuple(o), L_, 1.2)); r += [flow(tube([tuple(o + d * L_ * t + e * (x * wide(t) * .5 * min(1, t * 1.6) + .02 * t) + d.cross(e) * .003 * g) for t in (i / 10 for i in range(11 if abs(x) < .9 else 11))], .0026, V, 5, bend=0), tuple(o), L_, 1.2) for x in (-.98, -.35, .35, .98) for g in ((1,) if abs(x) > .9 else (1.4, -1.4))]
-    put('chest', r + [furry([on(1.385 - .02 * cos(a), a, .004) for a in (k / 34 * 2 * PI for k in range(34))], .024, Y)]); p = on(.93, PI, -.01); put('hips', [tube([p, p + Vector((0, .07, -.0)), p + Vector((0, .15, .035)), p + Vector((0, .2, .085))], lambda t: .036 * (1 - t) ** .8 + .0012, K, 14)])
+        put('chest_wing' + ('L' if s > 0 else 'R'), r, c + Vector((s * .03, -.012, -.02)))
+    put('chest', [furry([on(1.385 - .02 * cos(a), a, .004) for a in (k / 34 * 2 * PI for k in range(34))], .024, Y)]); p = on(.93, PI, -.01); put('hips', [tube([p, p + Vector((0, .07, -.0)), p + Vector((0, .15, .035)), p + Vector((0, .2, .085))], lambda t: .036 * (1 - t) ** .8 + .0012, K, 14)])
 def furry(P, r, m, tris=2400, seed=1):
     rnd = np.random.RandomState(seed); A = np.array([tuple(p) for p in P]); return blob('fur', A.min(0) - r * 2, A.max(0) + r * 2, .0042, [(ell(tuple(p + rnd.uniform(-1, 1, 3) * r * .12), np.array((1, 1, 1)) * r * rnd.uniform(.82, 1.1)), 0, .007) for p in A], [m], tris)
 def ninja():
@@ -105,16 +107,16 @@ def hero():
 def santa():
     S, G = mat('sack_cloth', '#8a5f36', .95), mat('rope', '#d8b679', .85); c = Vector((.0, on(1.2, PI).y + .1, 1.2)); f = [(ell(tuple(c), (.165, .125, .185)),), (ell(tuple(c + Vector((.07, .02, -.09))), (.1, .09, .1)), 0, .05), (ell(tuple(c + Vector((-.08, .03, -.06))), (.09, .08, .1)), 0, .05), (caps(tuple(c + Vector((-.02, -.02, .15))), tuple(c + Vector((-.06, -.045, .255))), .055, .04), 0, .05), (ell(tuple(c + Vector((-.075, -.05, .3))), (.07, .06, .035)), 0, .03)]; r = [blob('sack', tuple(c - Vector((.26, .22, .3))), tuple(c + Vector((.26, .24, .4))), .0048, f, [S], 3200)]
     k = c + Vector((-.055, -.042, .24)); r += [aim(lathe([(-.008, .045), (0, .054), (.008, .045)], G, 20, closed=True), (-.3, -.2, 1), tuple(k)), curl([k + Vector((0, 0, 0)), on(1.41, 2.4 * -1, .03), on(1.38, -.9, .02), on(1.27, -.55, .02)], .0085, G)]; r += [block(tuple(c + Vector((.02, .0, .25))), (.1, .08, .1), mat('gift', '#1f8f4d', .45), .006, (.25, .3, .4)), block(tuple(c + Vector((.02, .0, .25))), (.104, .018, .104), GOLD, .003, (.25, .3, .4)), block(tuple(c + Vector((.02, .0, .25))), (.018, .084, .104), GOLD, .003, (.25, .3, .4))]
-    put('chest', r + [furry([on(1.39 - .018 * cos(a), a, .004) for a in (k / 30 * 2 * PI for k in range(30))], .026, FUR)])
+    put('chest_pack', r); put('chest', [furry([on(1.39 - .018 * cos(a), a, .004) for a in (k / 30 * 2 * PI for k in range(30))], .026, FUR)])
     for s, n in ((1, 'L'), (-1, 'R')):
         for bone, a, b, t, R_, rr in (('fore', 'fore', 'hand', .82, .045, .021), ('shin', 'shin', 'foot', .52, .066, .023)): A, B = Vector(J[a + n]), Vector(J[b + n]); d = (B - A).normalized(); p = A + (B - A) * t; u = d.orthogonal().normalized(); w = d.cross(u); put(bone + n, [furry([p + (u * cos(k / 14 * 2 * PI) + w * sin(k / 14 * 2 * PI)) * R_ for k in range(14)], rr, FUR, 1000, 3)])
     put('hips', [furry([on(.925 + .0 * k, k / 34 * 2 * PI, .004) for k in range(34)], .023, FUR, 2200, 4)])
 def dino():
     G, L_, Y = mat('skin_leather', '#3f9c46', .55), mat('belly_leather', '#f0dd96', .55), mat('spike', '#ff9a2b', .45); r = []
     def spike(p, d, h, w): d = Vector(d).normalized(); u = Vector((1, 0, 0)); e = d.cross(u); return loft([[tuple(Vector(p) + d * h * t + u * (.016 * (1 - t) ** .8 * cos(a)) + e * (w * (1 - t) ** .75 * sin(a) - .25 * h * t * t)) for a in (k / 10 * 2 * PI for k in range(10))] for t in (0, .3, .6, .85, .995)], Y, smooth=50)
-    put('chest', [spike(on(z, PI, -.008), (0, 1, .35), h, .034) for z, h in ((1.4, .07), (1.33, .095), (1.255, .11), (1.18, .105))]); p = [Vector(q) for q in ((0, .02, .93), (0, .15, .925), (.0, .3, .965), (.03, .43, 1.07), (.09, .5, 1.2), (.17, .52, 1.32))]; R = lambda t: .092 * (1 - t) ** .85 + .009; tail = tube(p, R, G, 22, bend=9); line = path(p, 9); n = len(line) - 1; sp = []
-    for k in range(6): i = int((.2 + k * .125) * n); t = i / n; d = (line[i + 1] - line[i - 1]).normalized(); up = Vector((0, 0, 1)) if t < .3 else Vector((0, -d.z, d.y)); up = (up - d * up.dot(d)).normalized(); sp.append(spike(line[i] + up * (R(t) * .9), up + d * .3, .085 * (1 - t * .55), .03 * (1 - t * .5)))
-    put('hips_tail', [tail] + sp); put('hips', [spike(on(z, PI, -.006), (0, 1, .3), .09, .032) for z in (1.03,)])
+    put('chest', [spike(on(z, PI, -.008), (0, 1, .35), h, .034) for z, h in ((1.4, .07), (1.33, .095), (1.255, .11), (1.18, .105))]); h = on(.95, PI, -.075); line = [h + Vector((0, d, 0)) for d in np.linspace(0, .74, 46)]; R = lambda t: .09 * (1 - t) ** .85 + .009; tail = tube(line, R, G, 22, bend=0); n = len(line) - 1; sp = []
+    for k in range(7): i = int((.2 + k * .108) * n); t = i / n; d = Vector((0, 1, 0)); up = Vector((0, 0, 1)); sp.append(spike(line[i] + up * (R(t) * .9), up + d * .3, .085 * (1 - t * .55), .03 * (1 - t * .5)))
+    put('hips_tail', [tail] + sp, h); put('hips', [spike(on(z, PI, -.006), (0, 1, .3), .09, .032) for z in (1.03,)])
 def knight():
     for s, n in ((1, 'L'), (-1, 'R')):
         a, b = Vector(J['arm' + n]), Vector(J['fore' + n]); d = (b - a).normalized(); o = Vector((s, 0, .25)); o = (o - d * o.dot(d)).normalized(); w = d.cross(o); r = []
@@ -129,7 +131,7 @@ def knight():
 def astro():
     W, G, O, K = mat('pack', '#e9e9e4', .45), mat('grey', '#8f959b', .5, .4), mat('orange', '#f0641e', .45), mat('hose', '#c9ccd0', .5); y = on(1.2, PI).y + .07; r = [block((0, y, 1.215), (.27, .125, .36), W, .03, seg=3), block((0, y + .06, 1.3), (.18, .03, .11), G, .012), block((0, y + .062, 1.17), (.2, .03, .07), W, .012), block((0, y + .078, 1.17), (.14, .006, .018), O, .002)]
     for s in (1, -1): r += [lathe([(-.15, .0001), (-.15, .03), (-.13, .044), (.12, .044), (.15, .03), (.155, .0001)], W, 20, 'Z', (s * .145, y + .012, 1.22)), lathe([(-.03, .0445), (-.03, .0465), (.0, .0465), (.0, .0445)], O, 20, 'Z', (s * .145, y + .012, 1.27)), lathe([(-.2, .034), (-.17, .018), (-.15, .02)], G, 18, 'Z', (s * .145, y + .012, 1.22)), aim(lathe([(0, .0001), (0, .014), (.006, .012), (.008, .0001)], mat('lampred', '#ff3a22', .4, 0, 2.5), 14), (0, 1, 0), (s * .065, y + .075, 1.3)), curl([(s * .1, y - .03, 1.37), (s * .15, y - .06, 1.42), on(1.385, s * 1.3, .03), on(1.3, s * .75, .022), on(1.2, s * .35, .02)], lambda t: .0125 + .0012 * sin(t * 190), K)]
-    c = on(1.175, 0, .026); r += [block(tuple(c), (.17, .055, .1), W, .012), block(tuple(c + Vector((0, -.027, .02))), (.13, .008, .035), BLACK, .003)] + [aim(lathe([(0, .0001), (0, .009), (.007, .008), (.008, .0001)], m, 14), (0, -1, 0), tuple(c + Vector((x, -.027, -.025)))) for x, m in ((-.05, mat('btnr', '#e0342b', .4, 0, 1.2)), (-.017, mat('btny', '#ffc21a', .4, 0, 1.2)), (.017, mat('btng', '#35c46a', .4, 0, 1.2)), (.05, G))] + [block(tuple(c + Vector((x, -.0315, .02))), (.024, .003, .02), mat('screen', '#58d7ff', .3, 0, 1.6), .001) for x in (-.04, 0, .04)]; put('chest', r)
+    put('chest_pack', r); c = on(1.175, 0, .026); r = [block(tuple(c), (.17, .055, .1), W, .012), block(tuple(c + Vector((0, -.027, .02))), (.13, .008, .035), BLACK, .003)] + [aim(lathe([(0, .0001), (0, .009), (.007, .008), (.008, .0001)], m, 14), (0, -1, 0), tuple(c + Vector((x, -.027, -.025)))) for x, m in ((-.05, mat('btnr', '#e0342b', .4, 0, 1.2)), (-.017, mat('btny', '#ffc21a', .4, 0, 1.2)), (.017, mat('btng', '#35c46a', .4, 0, 1.2)), (.05, G))] + [block(tuple(c + Vector((x, -.0315, .02))), (.024, .003, .02), mat('screen', '#58d7ff', .3, 0, 1.6), .001) for x in (-.04, 0, .04)]; put('chest', r)
 def gold():
     P = [on(1.385 - .1 * (.5 + .5 * cos(a)) - .055 * max(0, cos(a)) ** 3, a, .008) for a in (k / 44 * 2 * PI for k in range(44))]; r = []
     for i, p in enumerate(P): q = P[(i + 1) % 44]; d = (q - p).normalized(); o = scale(lathe([(-.0052, .0092), (0, .0142), (.0052, .0092)], GOLD, 12, 'Z', closed=True), (1.25, .85, 1)); o.data.transform(Matrix.Translation(p) @ Vector((1, 0, 0)).rotation_difference(d).to_matrix().to_4x4() @ Matrix.Rotation(PI / 2 * (i % 2), 4, 'X')); r.append(o)

@@ -78,7 +78,16 @@ Seven bots (`src/sim/bot.js`) drive the same karts with the same inputs as the p
 
 `src/data/shop.js` lists what is for sale, `Save.buy()` and `Save.wear()` keep it, `Screens.shop()` shows it with the garage's stage and a closer camera. Hats are modelled in `tools/blender/hats.py` around the middle of the race helmet and hang on `Rider.hat`, which follows the head; `Toy.dress()` loads one only when it is worn or tried on. Most of them replace the helmet: `Rider.helmet(false)` leaves its faces out. Material names decide what a surface is, as for the vehicles; `_flow` at the end means cloth or hair in the wind, a node called `spin` turns. After a change: `blender -b -P tools/blender/hats.py -- <id>`, then `node tools/dev/wares.mjs hat_<id>` for the picture in the shop.
 
-A suit is a picture on the rider's own skin plus, for most, parts that stick out. `tools/assets/suits.py` paints the picture by where a point lies on the body (`rider_map.npz`, written by `tools/blender/rider.py`), so stripes run round arms and legs without a seam; the fourth channel says what the place is made of: 1 cloth, 0.75 leather, 0.45 gloss, 0.1 metal. `suitMaterial()` switches between leather and picture with a number, nothing is compiled again. `tools/blender/extras.py` builds capes, shells, wings and tails round the standing body; each part is named after the bone it hangs on. `_fly` means it hangs from a hinge: `Toy._wear()` lifts it with the speed, swings it out in a slide and folds it over the back of the vehicle at rest (`CAPE`). Parts at the hips stay hidden while the rider sits on them.
+A suit is a picture on the rider's own skin plus, for most, parts that stick out. `tools/assets/suits.py` paints the picture by where a point lies on the body (`rider_map.npz`, written by `tools/blender/rider.py`), so stripes run round arms and legs without a seam; the fourth channel says what the place is made of: 1 cloth, 0.75 leather, 0.45 gloss, 0.1 metal. `suitMaterial()` switches between leather and picture with a number, nothing is compiled again. `tools/blender/extras.py` builds capes, shells, wings and tails round the standing body; each part is named after the bone it hangs on. `_fly` means it hangs from a hinge: `Toy._wear()` lifts it with the speed, swings it out in a slide and folds it over the back of the vehicle at rest (`CAPE`). Cloth at the hips stays hidden while the rider sits on it.
+
+What sticks out has to make room for ten different seats. `_tail`: modelled straight back, 24 bones; `src/render/tail.js` lays it along `WAYS`, five points per vehicle from the lower back over the edge of the seat, and from there on lets it swing. `_wingL`, `_wingR` turn at their root, `_pack` gets flatter or hangs behind the backrest (`src/render/fit.js`). The tutu folds up round the waist by the numbers in `src/data/folds.json`, written by `tools/dev/folds.mjs` from the models. Once the rider is clear of the seat (stunt, fall, foot out) everything takes its own shape again. After a new vehicle, a new pose or a new costume:
+
+```sh
+CHROME=<browser> node tools/dev/folds.mjs                                                    # how far a wide skirt folds
+CHROME=<browser> node tools/dev/costumes.mjs <out.jpg> cow,dino all seat,stunt,brake 2.4     # vehicles down, costumes across: look at every one
+```
+
+`tests/ui/tails.test.mjs` sends both tails through every move on every vehicle.
 
 ## Number and stickers
 
