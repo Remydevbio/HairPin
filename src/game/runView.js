@@ -3,7 +3,7 @@ import { Run, TICK } from '../sim/run.js';
 import { buildScene } from '../render/scenery.js';
 import { lookOf } from '../data/looks.js';
 import { Cam } from '../render/cam.js';
-import { dispose } from '../render/engine.js';
+import { dispose, isTouch } from '../render/engine.js';
 import { Toy } from '../render/toy.js';
 import { Trail, Air, Clips } from '../render/fx.js';
 import { Things, gates } from '../render/things.js';
@@ -18,7 +18,7 @@ export class RunView {
   constructor(engine, opts) { this.engine = engine; this.opts = opts; this.run = new Run(opts); this.cam = new Cam(); this.acc = 0; this.t = 0; this.shake = opts.shake ?? 1; this.cam.mode = opts.view ?? 0; }
   async load(onstep) {
     const { engine, run } = this, look = (this.look = lookOf(run.stage.look)); this.world = await buildScene(engine, run.stage, look, onstep); const { scene } = this.world;
-    this.karts = await Promise.all(run.karts.map(async (k, i) => { const toy = await Toy.make(k.toy, i ? 1 + ((this.opts.livery ?? 0) + i) % 9 : this.opts.livery ?? 0, { mud: look.mud }), g = toy.root; scene.add(g); return { g, toy, p: V(), up: V(), f: V(), a: null, b: null }; }));
+    this.karts = await Promise.all(run.karts.map(async (k, i) => { const toy = await Toy.make(k.toy, i ? 1 + ((this.opts.livery ?? 0) + i) % 9 : this.opts.livery ?? 0, { mud: look.mud, number: [7, 23, 46, 88, 12, 5, 64, 31][i % 8] }), g = toy.root; scene.add(g); return { g, toy, p: V(), up: V(), f: V(), a: null, b: null }; }));
     const { sky } = this.world, L = look.fxLight ?? ['r', 'g', 'b'].map((c) => Math.min(1.5, sky.haze[c] * 0.75 + sky.sun.color[c] * sky.sun.intensity * 0.11)); this.trail = new Trail(scene, engine, run, L, look); this.air = new Air(scene, engine, look.air ?? 'motes', L); this.clips = new Clips(scene, run, look.night, look.snowy || look.sky.key === 'finale'); this.things = await Things.make(scene, run, look); await gates(scene, run, look);
     if (this.opts.ghost) { const t = await Toy.make(toyOf(this.opts.ghost.toy), 8, { mud: look.mud }); t.u.fade.value = 0.34; t.root.traverse((o) => { o.castShadow = false; }); scene.add(t.root); this.ghost = { toy: t, f: newFrame(), q: newSpot(), o: {}, k: { beta: 0, speed: 0, steerV: 0, brake: 0, tuck: 0, load: 1, air: false, boostT: 0, wob: 0 } }; }
     for (const [i, v] of this.karts.entries()) v.a = v.b = this._snap(run.karts[i]); engine.use(scene, this.cam.cam, look.grade); onstep?.(1);
@@ -33,7 +33,7 @@ export class RunView {
   /** Rivals out of sight are not drawn, distant ones move their arms and legs less often and throw no shadow. Gives the time to move a rider on by, or -1 for not now. */
   _near(v, i, dt) {
     if (!i || dt === 0) return dt; const c = this.cam.cam.position, d = v.p.distanceTo(c), ahead = V().subVectors(v.p, c).dot(this.cam.dir), show = ahead > -5 && d < 190, close = d < 34; v.g.visible = show;
-    if (v.close !== close) { v.close = close; v.g.traverse((o) => { if (o.isMesh) o.castShadow = close; }); } v.wait = (v.wait ?? 0) + dt; if (!show || (d > 45 && (this.n = (this.n ?? 0) + 1) % 3)) return -1; const all = Math.min(0.1, v.wait); v.wait = 0; return all;
+    if (v.close !== close) { v.close = close; v.g.traverse((o) => { if (o.isMesh) o.castShadow = close; }); } const far = d > (this.engine.level === 'low' ? 4 : isTouch ? 7 : 11) + (v.far ? -0.6 : 0.6); if (v.far !== far) { v.far = far; v.toy.rider.level(far ? 1 : 0); } v.wait = (v.wait ?? 0) + dt; if (!show || (d > 45 && (this.n = (this.n ?? 0) + 1) % 3)) return -1; const all = Math.min(0.1, v.wait); v.wait = 0; return all;
   }
   /** The camera walks round you before the start and after the finish. */
   _orbit(dt, me) {
@@ -46,7 +46,7 @@ export class RunView {
     g.k.speed = dt > 0 ? Math.abs(o.s - (g.s ?? o.s)) / dt : g.k.speed; g.s = o.s; g.toy.update(dt, g.k); const near = g.toy.root.position.distanceTo(this.cam.cam.position); g.toy.u.fade.value = 0.34 * smooth(1.2, 5, near);
   }
   /** Draws every single thing once behind the loading screen, so that no shader has to be built while driving. */
-  warm() { const off = []; this.world.scene.traverse((o) => { if (o.frustumCulled && (o.isMesh || o.isPoints)) { o.frustumCulled = false; off.push(o); } }); this.frame(0); for (const o of off) o.frustumCulled = true; this.frame(0); }
+  warm() { const off = []; this.world.scene.traverse((o) => { if (o.frustumCulled && (o.isMesh || o.isPoints)) { o.frustumCulled = false; off.push(o); } }); for (const v of this.karts) v.toy.rider.level(2); this.frame(0); for (const o of off) o.frustumCulled = true; for (const v of this.karts) { v.far = false; v.toy.rider.level(0); } this.frame(0); }
   /** Rivals between the camera and you turn see-through. */
   _see(dt) { const over = this.run.me.done > 0, c = this.cam.cam.position, me = this.karts[0].p, a = V().subVectors(me, c), L = a.length(); a.normalize(); for (let i = 1; i < this.karts.length; i++) { const v = this.karts[i], d = V().subVectors(v.p, c), t = d.dot(a), off = d.addScaledVector(a, -t).length(), hide = !over && t < L - 0.4 && t > -1 && off < 1.5 + (t < 1.5 ? 0.6 : 0) ? (t < 2.6 ? 0 : 0.35) : 1; v.toy.u.fade.value += (hide - v.toy.u.fade.value) * Math.min(1, dt * 9); } }
   /** What the simulation reports, turned into things to see. */
