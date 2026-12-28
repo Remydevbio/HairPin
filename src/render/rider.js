@@ -19,10 +19,18 @@ function bend(from, to, l1, l2, pole, out) { const d = t2.copy(to).sub(from), L 
 function split(q, axis, swing) { const d = q.x * axis.x + q.y * axis.y + q.z * axis.z; let a = 2 * Math.atan2(d, q.w); if (a > Math.PI) a -= 2 * Math.PI; else if (a < -Math.PI) a += 2 * Math.PI; swing.copy(q).multiply(q3.setFromAxisAngle(axis, -a)); return a; }
 function limit(q, most) { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const a = 2 * Math.acos(min(1, q.w)); if (a > most) q3.identity(), q.slerp(q3, 1 - most / a); return a; }
 
+/** The same body without its helmet, for hats: leaves out the faces that are lacquered and hang on the head alone. */
+const bald = new WeakMap(); function bare(g, head) {
+  if (!bald.has(g)) { const { _kind: K, skinIndex: B, skinWeight: W } = g.attributes, on = (i) => { if (K.getX(i) < 0.7) return false; let b = 0, w = -1; for (let j = 0; j < 4; j++) if (W.getComponent(i, j) > w) { w = W.getComponent(i, j); b = B.getComponent(i, j); } return b === head; }, src = g.index.array, idx = []; for (let i = 0; i < src.length; i += 3) if (!(on(src[i]) && on(src[i + 1]) && on(src[i + 2]))) idx.push(src[i], src[i + 1], src[i + 2]); const n = new THREE.BufferGeometry(); for (const k in g.attributes) n.setAttribute(k, g.attributes[k]); n.setIndex(idx); n.boundingSphere = g.boundingSphere; n.boundingBox = g.boundingBox; n.userData.shared = true; bald.set(g, n); }
+  return bald.get(g);
+}
+/** Middle of the helmet, from the joint of the head. */
+const CROWN = V([0, 0.088, 0.02]);
+
 export class Rider {
   constructor(scene, material) {
     this.root = SkeletonUtils.clone(scene); this.root.updateMatrixWorld(true); this.bones = {}; this.root.traverse((o) => { if (o.isBone) this.bones[o.name] = o; if (o.isSkinnedMesh) { this[o.name === 'rider_far' ? 'light' : 'mesh'] = o; o.material = material; o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } }); this.level(0);
-    this.rest = {}; this.D = {}; this.J = {}; this.at = {}; this.grip = { L: -1, R: -1 }; for (const n in this.bones) { this.rest[n] = this.bones[n].getWorldQuaternion(Q()); this.D[n] = Q(); } for (const k in R) this.J[k] = V();
+    this.hat = new THREE.Group(); this.root.add(this.hat); this.rest = {}; this.D = {}; this.J = {}; this.at = {}; this.grip = { L: -1, R: -1 }; for (const n in this.bones) { this.rest[n] = this.bones[n].getWorldQuaternion(Q()); this.D[n] = Q(); } for (const k in R) this.J[k] = V();
     this.order = []; const walk = (b, p) => { if (!b.isBone) { b.children.forEach((c) => walk(c, null)); return; } if (!/^[imrpt]\d[LR]$/.test(b.name)) this.order.push([b.name, p]); b.children.forEach((c) => walk(c, b.name)); }; walk(this.root, null);
     // the rest pose measured once: which way arms and legs point and bend
     this.F = {}; for (const s of 'LR') { const el = V().crossVectors(sub('fore' + s, 'arm' + s), sub('hand' + s, 'fore' + s)), kn = V().crossVectors(sub('shin' + s, 'thigh' + s), sub('foot' + s, 'shin' + s)); for (const [n, a, b, x] of [['arm', 'arm', 'fore', el], ['fore', 'fore', 'hand', el], ['thigh', 'thigh', 'shin', kn], ['shin', 'shin', 'foot', kn]]) this.F[n + s] = frame(sub(b + s, a + s), x, M()).clone().invert(); this.F['hand' + s] = frame(HAND[s].dir, HAND[s].face, M()).clone().invert(); this.F['foot' + s] = frame(SOLE[s].dir, SOLE[s].up, M()).clone().invert(); }
@@ -31,6 +39,8 @@ export class Rider {
   }
   /** 0: the full model, 1: the light one for further away, 2: both (to prepare them behind the loading screen). */
   level(n) { this.mesh.visible = n !== 1; this.light.visible = n > 0; }
+  /** Takes the built-in helmet off or puts it back on. */
+  helmet(on) { for (const m of [this.mesh, this.light]) { m.userData.full ??= m.geometry; m.geometry = on ? m.userData.full : bare(m.userData.full, m.skeleton.bones.indexOf(this.bones.head)); } }
   _aim(n, dir, axis) { this.D[n].setFromRotationMatrix(m2.multiplyMatrices(frame(dir, axis, m1), this.F[n])); }
   _half(n, a, b) { this.D[n].copy(this.D[a]).slerp(this.D[b], 0.5); }
   _from(n, base, off, turn) { return this.J[n].copy(OFF[off ?? n]).applyQuaternion(turn).add(base); }
@@ -64,7 +74,7 @@ export class Rider {
   /** p: a pose as described in poses.js. */
   pose(p) {
     const { D, J, bones, rest } = this; J.hips.fromArray(p.hips); D.hips.setFromEuler(eu.set(...p.hip)); D.chest.setFromEuler(eu.set(...p.chest)); D.head.setFromEuler(eu.set(...p.head)); this._half('belly', 'hips', 'chest'); this._half('neck', 'chest', 'head');
-    this._from('belly', J.hips, null, D.hips); this._from('chest', J.belly, null, D.belly); J.head.copy(HEAD.neck).applyQuaternion(D.chest).add(J.chest).add(a1.copy(HEAD.head).applyQuaternion(D.neck)); for (const s of 'LR') { this._arm(p, s); this._leg(p, s); }
+    this._from('belly', J.hips, null, D.hips); this._from('chest', J.belly, null, D.belly); J.head.copy(HEAD.neck).applyQuaternion(D.chest).add(J.chest).add(a1.copy(HEAD.head).applyQuaternion(D.neck)); this.hat.quaternion.copy(D.head); this.hat.position.copy(CROWN).applyQuaternion(D.head).add(J.head); for (const s of 'LR') { this._arm(p, s); this._leg(p, s); }
     bones.hips.position.copy(J.hips); for (const [n, up] of this.order) { q1.copy(D[n]).multiply(rest[n]); if (up) bones[n].quaternion.copy(q2.copy(D[up]).multiply(rest[up]).invert()).multiply(q1); else bones[n].quaternion.copy(q1); }
   }
 }

@@ -145,6 +145,43 @@ def bake(hi, lo, size, name, ids=None, cage=.012, uv=True):
         a = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(a); out[kind] = a.reshape(size, size, 4)[..., :3]; lo.data.materials.clear(); [lo.data.materials.append(k) for k in keep]; lo.data.polygons.foreach_set('material_index', pm)
     def save(a, f): i = bpy.data.images.new('s', size, size); i.colorspace_settings.name = 'Non-Color'; b = np.ones((size, size, 4), np.float32); b[..., :3] = a; i.pixels.foreach_set(b.ravel()); i.file_format = 'PNG'; i.filepath_raw = f; i.save()
     save(np.dstack([out['NORMAL'][..., 0], out['NORMAL'][..., 1], out['AO'][..., 0]]), f'{RAW}/{name}_n.png'); ids and save(out['EMIT'], f'{RAW}/{name}_m.png')
+def tri(a, b, c, r):
+    """Flat triangle with round edges: fins, ears, feathers."""
+    a, b, c = (np.array(v, np.float32) for v in (a, b, c)); n = np.cross(b - a, a - c); d2 = lambda v: (v * v).sum(-1); rr = max(r) if isinstance(r, tuple) else r
+    def f(p):
+        out = np.full(p.shape[:-1], 9e9, np.float32); inside = np.ones(p.shape[:-1], bool)
+        for u, v in ((a, b), (b, c), (c, a)): e = v - u; q = p - u; inside &= (q @ np.cross(e, n)) >= 0; out = np.minimum(out, d2(q - e * np.clip((q @ e) / (e @ e), 0, 1)[..., None]))
+        o = np.sqrt(np.where(inside, ((p - a) @ n) ** 2 / (n @ n), out)); return o - (r if not isinstance(r, tuple) else r[0] + (r[1] - r[0]) * np.clip(((p - a) @ (c - a)) / ((c - a) @ (c - a)), 0, 1)) # a tuple: thickness at a and at c
+    s = np.stack([a, b, c]); return f, s.min(0) - rr, s.max(0) + rr
+def prism(pts, y0, y1):
+    """Straight hole or plate along Y with a convex outline of (x, z) points."""
+    P = np.array(pts, np.float32); c = P.mean(0); e = np.roll(P, -1, 0) - P; n = np.stack([e[:, 1], -e[:, 0]], 1); n /= np.linalg.norm(n, axis=1)[:, None]; n *= np.where(((P - c) * n).sum(1) < 0, -1, 1)[:, None]
+    return (lambda p: np.maximum(np.max([(p[..., 0] - q[0]) * m[0] + (p[..., 2] - q[1]) * m[1] for q, m in zip(P, n)], 0), np.abs(p[..., 1] - (y0 + y1) / 2) - abs(y1 - y0) / 2)), np.array((P[:, 0].min(), min(y0, y1), P[:, 1].min())), np.array((P[:, 0].max(), max(y0, y1), P[:, 1].max()))
+def divide(o, g, inside, m):
+    """A clean colour border: cuts the faces along g(point) = 0 and gives those with g < 0 the material m; `inside` limits where."""
+    bm = bmesh.new(); bm.from_mesh(o.data); o.data.materials.append(m); k = len(o.data.materials) - 1; val = {v: g(v.co) for v in bm.verts}; new = set()
+    for e in list(bm.edges):
+        a, b = e.verts; x, y = val[a], val[b]
+        if x * y < 0 and inside(e.verts[0].co):
+            f = x / (x - y)
+            if .02 < f < .98: _, v = bmesh.utils.edge_split(e, a, f); val[v] = 0; new.add(v)
+    for f in list(bm.faces):
+        c = [v for v in f.verts if v in new]
+        if len(c) == 2 and not any(set(e.verts) == set(c) for e in f.edges): bmesh.utils.face_split(f, c[0], c[1])
+    for f in bm.faces:
+        s = sum(val.get(v, 0) for v in f.verts)
+        if s < 0 and inside(f.calc_center_median()): f.material_index = k
+    bm.to_mesh(o.data); bm.free(); return o
+def blob(name, lo, hi, vox, parts, mats, tris):
+    """Soft shape out of (primitive, material number, blend, cut away) parts."""
+    F = Field(lo, hi, vox)
+    for q in parts: prim, i, k, sub = list(q) + [0, .02, False][len(q) - 1:]; F.add(*prim, k=k, id=i, sub=sub)
+    o = decimate(F.mesh(name, mats), tris); c = np.empty(len(o.data.polygons) * 3, np.float32); o.data.polygons.foreach_get('center', c); o.data.polygons.foreach_set('material_index', F.ids_at(c.reshape(-1, 3)).astype(np.int32)) if len(mats) > 1 else None; o.data.update(); return o
+def flow(o, at, far, power=1.4):
+    """Cloth and hair that move in the wind: how much, by the distance from where they are fixed (kept in the picture place). The material's name has to end in _flow."""
+    l = o.data.uv_layers.new(name='UVMap') if not o.data.uv_layers else o.data.uv_layers[0]; A = Vector(at)
+    for q in o.data.loops: d = min(1, (o.data.vertices[q.vertex_index].co - A).length / far); l.data[q.index].uv = (d ** power, 0)
+    return o
 def outward(o, c, sign=1):
     """Turns an open shell so that it faces away from the point c (sign 1) or towards it (-1)."""
     if sum((p.center - Vector(c)).dot(p.normal) * p.area for p in o.data.polygons) * sign < 0: o.data.flip_normals()
@@ -203,7 +240,7 @@ def slim(name):
                 a, x = read(A[k])
                 if k == 'NORMAL': q = np.zeros((len(x), 4), np.int8); q[:, :3] = np.round(x * 127); new[k] = put(a, q, 34962, componentType=5120, normalized=True)
                 elif k == '_AO': q = np.zeros((len(x), 4), np.uint8); q[:, 0] = np.round(np.clip(x[:, 0], 0, 1) * 255); a = {k2: v for k2, v in a.items() if k2 not in ('min', 'max')}; new[k] = put(a, q, 34962, componentType=5121, normalized=True)
-                elif k == 'TEXCOORD_0' and j['materials'][p['material']]['name'].split('_')[0] not in ('plate', 'sticker'): continue
+                elif k == 'TEXCOORD_0' and j['materials'][p['material']]['name'].split('_')[0] not in ('plate', 'sticker') and not j['materials'][p['material']]['name'].endswith('_flow'): continue
                 else: new[k] = put(a, x, 34962)
             a, x = read(p['indices']); p['attributes'] = new; p['indices'] = put(a, x, 34963)
     while len(out) % 4: out.append(0)

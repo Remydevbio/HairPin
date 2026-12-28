@@ -32,12 +32,12 @@ export class Game {
   _state(s) { this.state = s; this.input.active = s === 'run'; if (s !== 'run') this.input.clear(); flag(this.stop, 'on', s === 'run'); document.documentElement.dataset.state = s; }
   _drop() { this.view?.dispose(); this.view = null; this.garageView?.dispose(); this.garageView = null; this.engine.scene = null; this.hud.end(); this.sound.quiet(); }
   home() { this._drop(); this._state('home'); this.screens.pick = null; this.screens.home(); }
-  async garage() { this._drop(); this._state('garage'); const v = new GarageView(this.engine); this.busy = true; await v.load(); this.busy = false; if (this.state !== 'garage') return v.dispose(); this.garageView = v; this.screens.garage(v); }
+  async garage(page = 'garage') { if (this.garageView) return this.screens[page](this.garageView); this._drop(); this._state('garage'); const v = new GarageView(this.engine); this.busy = true; await v.load(); this.busy = false; if (this.state !== 'garage') return v.dispose(); this.garageView = v; this.screens[page](v); }
 
   async start(id, o = {}) {
     if (this.busy) return; this.busy = true; const s = stageOf(id), d = this.save.data, mine = this.save.of(s.id); this._drop(); this._state('load'); this.screens.loading(s); await new Promise((r) => setTimeout(r, 30)); const t0 = performance.now(); let ghost = null; if (!s.school && d.mode === 'ghost' && mine.ghost && !this.opts.bot) try { ghost = new Ghost(mine.ghost); } catch { ghost = null; }
     const toy = this.opts.toy ?? (toyOf(d.toy).stars <= this.save.stars ? d.toy : 'trike'); nextStage();
-    try { const v = new RunView(this.engine, { stage: s, toy, livery: d.livery, rivals: s.school ? s.rivals : this.opts.rivals ?? (d.mode === 'ghost' ? 0 : s.rivals), lesson: o.lesson ?? 0, assist: d.set.assist, drift: d.set.drift, level: d.set.level, shake: d.set.shake, view: d.set.view, seed: o.seed ?? 1 + Math.floor(Math.random() * 1e6), ghost, ...this.opts.run }); v.onevent = (e) => this._event(e); await v.load((p) => this.screens.progress(p)); this.view = v; } catch (e) { console.error(e); this.busy = false; this._state('home'); this.screens.failed('The connection may have dropped. Your progress is safe.'); return; }
+    try { const v = new RunView(this.engine, { stage: s, toy, livery: d.livery, wear: d.wear, rivals: s.school ? s.rivals : this.opts.rivals ?? (d.mode === 'ghost' ? 0 : s.rivals), lesson: o.lesson ?? 0, assist: d.set.assist, drift: d.set.drift, level: d.set.level, shake: d.set.shake, view: d.set.view, seed: o.seed ?? 1 + Math.floor(Math.random() * 1e6), ghost, ...this.opts.run }); v.onevent = (e) => this._event(e); await v.load((p) => this.screens.progress(p)); this.view = v; } catch (e) { console.error(e); this.busy = false; this._state('home'); this.screens.failed('The connection may have dropped. Your progress is safe.'); return; }
     this.rec = new Recorder(toy); this.hud.begin(this.view.run, { par: PAR[s.id] ?? { time: 0, points: 0 }, ghost, teach: s.school || mine.time ? -1 : s.n }); this.over = 0; this.slow = 1; this.heat = 0; this.loadMs = performance.now() - t0; this.view.warm(); this.view.cam.first = true; this.engine.cut = true; this.fresh = true; this.busy = false; this.screens.hide(); this._state('run'); navigator.wakeLock?.request('screen').then((w) => (this.lock = w), () => {});
   }
   again() { const { school } = this.view.run; if (!school) return this.start(this.view.run.stage.id); this.resume(); school.again(); }
@@ -75,7 +75,7 @@ export class Game {
   }
   nextView() { const s = this.save.data.set; s.view = (s.view + 1) % VIEWS.length; this.save.write(); this.apply('view'); if (this.view) this.view.cam.first = true; }
   _camera() { this.nextView(); const s = this.save.data.set; this.hud.word(`Camera: ${VIEWS[s.view].name.toLowerCase()}`); }
-  _back() { const n = this.screens.name; if (n === 'garage' || n === 'results') this.home(); else if (n && n !== 'home' && n !== 'loading') this.screens.back?.(); }
+  _back() { const n = this.screens.name; if (n === 'garage' || n === 'shop' || n === 'results') this.home(); else if (n && n !== 'home' && n !== 'loading') this.screens.back?.(); }
   _pad(i) {
     this.input._use('pad'); if (this.state === 'run') { if (i === 9) this.pause(); else if (i === 8 && !this.over) this.again(); else if (i === 2) this._camera(); return; }
     const dir = { 14: [-1, 0], 15: [1, 0], 12: [0, -1], 13: [0, 1], 22: [-1, 0], 23: [1, 0], 20: [0, -1], 21: [0, 1] }[i]; if (dir) this.screens.move(...dir); else if (i === 0) { const a = document.activeElement; if (this.screens.el.contains(a)) a.click(); else this.screens.move(0, 1); } else if (i === 1) this._back(); else if (i === 9 && this.state === 'pause') this.resume();
