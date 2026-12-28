@@ -8,6 +8,8 @@ import { newPose, moveRider } from './poses.js';
 import { Rider } from './rider.js';
 import { wareOf } from '../data/shop.js';
 import { placesOf, boardsOf, setSpots, lay } from './decals.js';
+import { Tail, WAYS } from './tail.js';
+import { WINGS, foldSkirt, fitPack } from './fit.js';
 
 const files = new Map(), gltf = (n) => files.get(n) ?? files.set(n, new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/models/${n}.glb`)).get(n);
 /** Two paints per vehicle; suits follow them. */
@@ -63,12 +65,10 @@ async function suitMaterial(u, number) {
 /** How the left hand holds on: where the hand points, where the palm faces, how closed it is. */
 const BAR = [[-0.05, -0.32, 1], [0, -1, -0.3], 1], WHEEL = [[-0.12, -0.35, 1], [-1, 0, 0], 1], HOLD = { trike: BAR, kart: WHEEL, soapbox: WHEEL, cart: BAR, chair: [[0, -0.12, 1], [0, -1, 0], 0.62], tub: [[0.8, -0.3, 0.55], [-0.25, -1, 0], 0.8], luge: BAR, sofa: WHEEL, donut: [[0.4, -0.9, 0.15], [-0.9, -0.4, 0], 1], skate: BAR };
 const V = (a) => new THREE.Vector3(...(a ?? [0, 0, 0]));
-const a1 = V(), a2 = V(), qt = new THREE.Quaternion();
+const a1 = V(), a2 = V(), a2v = V(), qt = new THREE.Quaternion();
 
 /** How a cape lies at rest: its angle to clear the back of the vehicle, how far down it bends over the edge, and the angle behind. Measured on the models. */
 const CAPE = { trike: [0.68, 0.3, 0.06], kart: [0.92, 0.22, 0.06], soapbox: [1.2, 0.44, 0.96], cart: [0.62, 0.66, 0.06], chair: [1.5, 0.22, 0.1], tub: [1.62, 0.32, 0.26], luge: [1.42, 0.8, 1.42], sofa: [1.02, 0.33, 0.24], donut: [0.42, 0.5, 0.1], skate: [0.4, 0.6, 0.1] };
-/** How far a tail curls up to stay clear of the vehicle. */
-const TAIL = { trike: 0.6, kart: 0.7, soapbox: 1.1, cart: 0.5, chair: 1.2, tub: 1.1, luge: 0.4, sofa: 1.2, donut: 0.4, skate: 0.6 };
 /** Bends cloth that hangs from its hinge: from `at` metres on it turns by `by`. */
 function fold(e, at, by) {
   const P = e.base.attributes.position.array, N = e.base.attributes.normal.array, { position: p, normal: n } = e.mesh.geometry.attributes, q = p.array, m = n.array; e.by = by;
@@ -97,12 +97,15 @@ export class Toy {
     const [P, mat] = o ? await Promise.all([loadParts(o.key), this._cloth()]) : []; if (this.has.hat !== id) return; const { rider } = this; rider.hat.clear(); rider.helmet(!o || o.over); this.worn = o; this.top = null; if (!o) return;
     this.top = new THREE.Group(); rider.hat.add(this.top); for (const n in P) { const m = this._piece(P[n], mat); if (n === 'spin') this.whirl = m; this.top.add(m); }
   }
-  /** Colours from a picture; capes, shells and tails hang on the bone they are named after. A name with `_fly` hangs down and lifts in the wind. */
+  /** Colours from a picture; capes, shells and tails hang on the bone they are named after. `_fly`: hangs down and lifts in the wind; `_tail`: bends round the seat; `_wingL`, `_wingR`: turn at their root; `_pack`: makes room for a backrest. */
   async _suit(o, id) {
     const [tex, P, mat] = o ? await Promise.all([loadTex(o.key, { srgb: true, model: true }), o.parts && loadParts(o.key), o.parts && this._cloth()]) : []; if (this.has.suit !== id) return; const { u, rider } = this, old = this.clad; this.clad = o; u.costume.value = tex ?? blank; u.own.value = o ? 1 : 0; u.num.value = o?.ink ? 1 : 0; if (o?.ink) u.ink.value.set(o.ink); u.shine.value = o?.glow ?? 0; if (old && this.solo) dropTex(old.key);
-    this._strip(); this.extra = Object.entries(P ?? {}).map(([n, p]) => { const g = new THREE.Group(), [bone, fly] = n.split('_'), hang = fly === 'fly', mesh = this._piece({ g: hang ? p.g.clone() : p.g, at: hang ? V() : p.at }, mat); if (hang) mesh.geometry.userData = {}; g.add(mesh); rider.root.add(g); return { g, bone, mesh, fly: fly === 'fly', tail: fly === 'tail', at: p.at, base: p.g, by: 0 }; });
+    this._strip(); this.extra = Object.entries(P ?? {}).map(([n, p]) => {
+      const [bone, kind = ''] = n.split('_'); if (kind === 'tail') { const tail = new Tail(p, mat, WAYS[this.spec.id], this.rig.hips); rider.root.add(tail.root); return { g: tail.root, bone, kind, tail }; }
+      const g = new THREE.Group(), skirt = id === 'ballet' && bone === 'hips', spikes = id === 'dino' && bone === 'chest', soft = skirt || spikes || kind === 'fly' || kind === 'pack', free = kind === 'fly' || kind.startsWith('wing'), mesh = this._piece({ g: soft ? p.g.clone() : p.g, at: free ? V() : p.at }, mat); if (soft) mesh.geometry.userData = {}; g.add(mesh); rider.root.add(g); return { g, bone, mesh, kind: skirt ? 'skirt' : spikes ? 'spikes' : kind, soft, at: p.at, base: p.g, by: kind === 'fly' ? 0 : -1, suit: id };
+    });
   }
-  _strip() { for (const e of this.extra ?? []) { e.g.removeFromParent(); if (e.fly) e.mesh.geometry.dispose(); } this.extra = null; }
+  _strip() { for (const e of this.extra ?? []) { e.g.removeFromParent(); if (e.soft) e.mesh.geometry.dispose(); e.tail?.dispose(); } this.extra = null; }
   colors(livery) { const [a, b] = LIVERIES[livery % LIVERIES.length]; this.u.a.value.set(a); this.u.b.value.set(b); this.u.pants.value.set(b).lerp(new THREE.Color('#15161a'), 0.94); }
   /** k: kart from the simulation (or null for a parked one), rough: how much the ground shakes it. */
   update(dt, k, { rough = 0, cheer = 0 } = {}) {
@@ -118,12 +121,19 @@ export class Toy {
     A.hips.fromArray(rig.hips); A.hips.x += side * -0.035; A.hips.y += Math.max(-0.012, s.bob * 0.55) + 0.004 * j1; for (const sd of 'LR') { const g = A.grip[sd].fromArray(rig['grip' + sd]), sg = sd === 'L' ? 1 : -1; if (rig.hands === 'steer' && parts.steer) g.sub(parts.steer.position).applyQuaternion(parts.steer.quaternion).add(parts.steer.position); const f = A.ankle[sd].fromArray(rig['foot' + sd]); if (rig.feet === 'steer') f.sub(parts.steer.position).applyQuaternion(parts.steer.quaternion).add(parts.steer.position); if (spec.id === 'chair') { f.x += side * 0.1; f.y += Math.sin(this.t * 3 + sg) * 0.015 + Math.max(0, s.bob); } const [hd, hf, hg] = HOLD[spec.id]; A.dir[sd].set(sg * hd[0], hd[1], hd[2]).normalize(); A.face[sd].set(sg * hf[0], hf[1], hf[2]); A.shut[sd] = hg; if (rig.hands === 'steer' && parts.steer) { qt.identity().slerp(parts.steer.quaternion, rig.wheel ? 0.7 : 1); A.dir[sd].applyQuaternion(qt); A.face[sd].applyQuaternion(qt); } if (cheer > 0 && (sd === 'R' || cheer > 1)) { const c = Math.min(1, cheer); g.lerp(a1.set(sg * 0.42, rig.hips[1] + (luge ? 0.66 : 1.02) + Math.sin(this.t * 9) * 0.05, rig.hips[2] + (luge ? -0.34 : 0.12)), c); A.dir[sd].lerp(a2.set(sg * 0.2, 1, 0.1), c).normalize(); A.face[sd].multiplyScalar(1 - c); } }
     const p = this.p, roll = side * 0.34 * (luge ? 0.25 : 1) + j1 * 0.01, toe = rig.toe ?? 0.45, z = this.zero; for (const n in z) { if (typeof z[n] === 'number') p[n] = z[n]; else for (let i = 0; i < 3; i++) p[n][i] = z[n][i]; }
     A.hips.toArray(p.hips); p.hip[0] = lean * 0.72; p.hip[1] = s.yaw * 0.4; p.hip[2] = roll * 0.5; p.chest[0] = lean * 1.12; p.chest[1] = s.yaw; p.chest[2] = roll; p.head[0] = cl(lean * 0.35 + s.tuck * 0.12, -0.32, 0.4) + j2 * 0.012; p.head[1] = s.look; p.head[2] = roll * -0.35; for (const sd of 'LR') { A.grip[sd].toArray(p['hand' + sd]); A.dir[sd].toArray(p['palm' + sd]); A.face[sd].toArray(p['face' + sd]); p['grip' + sd] = A.shut[sd]; A.ankle[sd].toArray(p['foot' + sd]); p['toe' + sd] = toe; if (spec.id === 'kart') p['knee' + sd][0] *= 2.6; if (spec.id === 'trike') p['knee' + sd][0] *= 1.6; if (spec.id === 'cart' || spec.id === 'soapbox') p['elbow' + sd][1] = spec.id === 'cart' ? 0.1 : 0.5; }
-    if (k) moveRider(p, spec.id, spec.how, k, s, this.t, spec.wide); if (spec.id === 'chair') parts.body.rotation.y = smooth(0, 0.7, k?.stunt ?? 0) * Math.PI / 2; this.rider.pose(p); this._wear(dt, V0, jit, beta, k?.stunt ?? 0);
+    if (k) moveRider(p, spec.id, spec.how, k, s, this.t, spec.wide); if (spec.id === 'chair') parts.body.rotation.y = smooth(0, 0.7, k?.stunt ?? 0) * Math.PI / 2; this.rider.pose(p); this._wear(dt, V0, jit, beta, k?.stunt ?? 0, k?.bail ?? 0);
   }
   /** Hats wobble a little, cloth flies, propellers spin. A rider who sits down sits on coat tails and belt ends. */
-  _wear(dt, V0, jit, beta, stunt) {
+  _wear(dt, V0, jit, beta, stunt, bail) {
     if (!this.top && !this.extra?.length) return; const { s, w, worn } = this, { D, J } = this.rider, k = worn?.loose ?? 0, [a0, edge, a2] = CAPE[this.spec.id], fast = 0.12 + 1.22 * smooth(2, 17, V0), out = smooth(0.2, 0.8, stunt), up = Math.max(a0, fast) * (1 - out) + Math.max(fast, 1.5) * out; s.bend = (s.bend ?? a2 - a0) + ((a2 - a0) * (1 - smooth(1, 8, V0)) * (1 - out) - (s.bend ?? a2 - a0)) * (1 - Math.exp(-5 * dt)); s.fly = (s.fly ?? up) + (up - (s.fly ?? up)) * (1 - Math.exp(-4 * dt)); s.out = (s.out ?? 0) + (cl(beta, -1.3, 1.3) * smooth(3, 10, V0) - (s.out ?? 0)) * (1 - Math.exp(-7 * dt));
-    for (const e of this.extra ?? []) { e.g.position.copy(J[e.bone]); if (e.fly) { if (e.bone === 'hips') { e.g.scale.y = Math.max(0.01, out); e.g.visible = out > 0.02; } else { if (this.spec.id === 'soapbox') e.g.scale.y = 1 - 0.99 * out; if (Math.abs(e.by - s.bend) > 0.004) fold(e, edge, s.bend); } e.g.position.add(a1.copy(e.at).applyQuaternion(D[e.bone])); e.g.rotation.set(s.fly + Math.sin(this.t * 7) * 0.03 * smooth(2, 12, V0), -s.out, 0, 'YXZ'); } else { e.g.quaternion.copy(D[e.bone]); if (e.tail) { e.g.rotateX(TAIL[this.spec.id] * (1 - out * (TAIL[this.spec.id] === 1.1 ? 0 : 0.8))); e.g.rotateY(-s.out * 0.35 + Math.sin(this.t * 3.1) * 0.06); } } } w.flap.value = (w.flap.value + dt * (3 + Math.min(V0, 30) * 0.75)) % 628.3; w.wind.value = 0.012 + 0.035 * smooth(1, 16, V0); if (!this.top) return; this.top.rotation.set(cl(s.bobV * -0.05, -0.1, 0.1) * k + Math.sin(this.t * 31) * 0.012 * jit * k, 0, cl(s.latV * 0.035, -0.12, 0.12) * k); if (worn.spin) this.whirl.rotation.y = (this.whirl.rotation.y + dt * (worn.spin[0] + worn.spin[1] * V0) * 6.283) % 6.283;
+    // clear of the seat: 0 in it, 1 in the air or beside it. What had to make room for the seat then takes its own shape
+    const id = this.spec.id, loose = Math.max(WAYS[id].seated ? 0 : smooth(0.15, 0.85, stunt), smooth(0, 0.5, bail)), lie = this.rig.lean * 1.12 - 2 * Math.atan2(D.chest.x, D.chest.w), spread = Math.max(loose, smooth(0.1, 0.3, J.hips.distanceTo(a2v.fromArray(this.rig.hips))) * (WAYS[id].seated ? 1 - out : 1));
+    for (const e of this.extra ?? []) {
+      if (e.tail) { e.tail.update(dt, this.rider, { t: this.t, V0, out: s.out, loose }); continue; } e.g.position.copy(J[e.bone]);
+      if (e.kind === 'fly') { if (e.bone === 'hips') { e.g.scale.y = Math.max(0.01, loose); e.g.visible = loose > 0.02; } else { if (id === 'soapbox') e.g.scale.y = 1 - 0.99 * out; if (Math.abs(e.by - s.bend) > 0.004) fold(e, edge, s.bend); } e.g.position.add(a1.copy(e.at).applyQuaternion(D[e.bone])); e.g.rotation.set(s.fly + Math.sin(this.t * 7) * 0.03 * smooth(2, 12, V0), -s.out, 0, 'YXZ'); continue; }
+      e.g.quaternion.copy(D[e.bone]); if (e.kind.startsWith('wing')) { const side = e.kind === 'wingL' ? 1 : -1, [turn, lift] = WINGS[id], k = 1 - loose; e.g.position.add(a1.copy(e.at).applyQuaternion(D[e.bone])); e.g.rotateY(-side * turn * k); e.g.rotateZ(side * (lift * k + Math.sin(this.t * 34) * 0.035 * smooth(4, 16, V0))); }
+      else if (e.soft) { const k = Math.round((1 - spread) * (e.kind === 'spikes' ? smooth(0.03, 0.2, lie) : 1) * 20) / 20; if (k !== e.by) { e.by = k; if (e.kind === 'skirt') foldSkirt(e, id, k); else fitPack(e, e.suit, id, k); } }
+    } w.flap.value = (w.flap.value + dt * (3 + Math.min(V0, 30) * 0.75)) % 628.3; w.wind.value = 0.012 + 0.035 * smooth(1, 16, V0); if (!this.top) return; this.top.rotation.set(cl(s.bobV * -0.05, -0.1, 0.1) * k + Math.sin(this.t * 31) * 0.012 * jit * k, 0, cl(s.latV * 0.035, -0.12, 0.12) * k); if (worn.spin) this.whirl.rotation.y = (this.whirl.rotation.y + dt * (worn.spin[0] + worn.spin[1] * V0) * 6.283) % 6.283;
   }
   dispose() { this._strip(); for (const k in this.boards ?? {}) for (const b of this.boards[k]) b.g.dispose(); this.mat.dispose(); this.suit.dispose(); this.cloth?.then((m) => m.dispose()); }
 }
