@@ -22,7 +22,7 @@ const FLAT = both({ grip: 0.08, face: [0, -1, 0] });
 /** Feet that hang from the shins with pointed toes. */
 const POINT = both({ free: 1, point: 1 });
 
-/** One stunt per vehicle, as a function of time so that nothing stands still. */
+/** One stunt per vehicle, as a function of time (and of the kart) so that nothing stands still. */
 const STUNTS = {
   trike: (t) => ({ hips: [0, 0.67, -0.64], hip: [1.5, 0, 0], chest: [1.26, 0, 0], head: [0.25, 0, 0], ...POINT, ...both({ knee: [0.15, -1, 0.1], elbow: [0.9, -0.25, -0.1] }), footL: [0.13, 0.76 + sin(t * 11) * 0.045, -1.42], footR: [-0.13, 0.76 - sin(t * 11) * 0.045, -1.42] }),
   kart: (t) => { const s = sin(t * 3.1); return { hips: [0.02, 0.86 + sin(t * 5) * 0.02, -0.17], hip: [0.18, 1.05, s * 0.05], chest: [0.34, 0.85, s * 0.1], head: [0.05, 0.12, 0], handR: [-0.3, 1.2 + s * 0.09, 0.4], handL: [0.3, 1.34 - s * 0.09, -0.7], palmR: [-0.25, 0.12, 1], palmL: [0.3, 0.15, -1], ...FLAT, elbowR: [-0.7, -0.7, 0], elbowL: [0.6, -0.8, -0.2], footR: [-0.02, 0.245, 0.02], footL: [-0.05, 0.675, -0.4], toeL: 0, toeR: 0, twistL: 1.25, twistR: 0.95, kneeL: [1, 0.4, 0], kneeR: [0.9, 0.5, 0.25] }; },
@@ -30,13 +30,19 @@ const STUNTS = {
   cart: (t) => ({ hips: [0.03, 0.95, -0.88], hip: [0.5, 0, 0], chest: [0.62, 0, 0], head: [-0.05, 0, 0], ...both({ hand: [0.2, 0.937, -0.557], palm: [0, -0.3, 1], face: [0, -1, -0.3], elbow: [0.9, -0.3, -0.2] }), footL: [0.08, 0.265, -0.5], toeL: 0.05, kneeL: [0.25, 0.3, 1], footR: [-0.14, 0.66 + sin(t * 4) * 0.07, -1.5], freeR: 1, pointR: 1, kneeR: [-0.1, -1, 0.5] }),
   chair: (t) => { const s = sin(t * 2.6); return { hips: [0.05, 0.8, -0.12], hip: [1.5, 0, s * 0.1], chest: [1.28, 0, s * 0.16], head: [0.1, 0, 0], handL: [0.3, 1.0 + s * 0.09, 0.86], handR: [-0.3, 1.0 - s * 0.09, 0.86], ...FLAT, ...POINT, ...both({ palm: [0.12, 0.1, 1], elbow: [0.9, -0.3, 0], knee: [0.15, -1, 0.1] }), footL: [0.15, 0.96 - s * 0.06, -0.86], footR: [-0.15, 0.96 + s * 0.06, -0.86] }; },
   tub: (t) => ({ hips: [0, 0.38, -0.2], hip: [-0.5, 0, 0], chest: [-0.28 + sin(t * 13) * 0.03, 0.1, 0.1], head: [0.1, 0.1, 0], handR: [-0.17 + sin(t * 13) * 0.03, 1.04 + sin(t * 13) * 0.1, -0.5], palmR: [0.35, -0.75, -0.55], gripR: 0.7, faceR: [0, 0, 0], elbowR: [-0.7, 0.9, 0.3], handL: [0.41, 0.63, -0.02], palmL: [0.8, -0.3, 0.55], footL: [0.12, 0.8, 0.46], footR: [-0.11, 0.82, 0.48], freeL: 1, freeR: 1, pointL: 0.35 + sin(t * 5) * 0.35, pointR: 0.35 - sin(t * 5) * 0.35, kneeL: [0.3, 1, 0], kneeR: [-0.3, 1, 0] }),
-  luge: () => ({ hips: [0, 0.27, -0.1], hip: [-1.3, 0, 0], chest: [-1.42, 0, 0], head: [-0.75, 0, 0], handL: [-0.13, 0.5, -0.5], handR: [0.13, 0.46, -0.48], palmL: [-0.8, 0.1, -0.7], palmR: [0.8, 0.1, -0.7], elbowL: [0.7, -0.5, 0.8], elbowR: [-0.7, -0.5, 0.8], footL: [-0.02, 0.36, 0.74], footR: [0.02, 0.28, 0.76], toeL: 1.5, toeR: 1.5 }),
+  // standing sideways on the deck, left foot ahead: carves from side to side, and every few seconds ducks low as if under a breaking wave
+  luge: (t, k) => {
+    const c = sin(t * 2.1), st = clamp((k.steerV ?? 0) * 1.4, -1, 1), u = t % 5.2, low = smooth(1.5, 2.1, u) * smooth(3.7, 3.1, u), lean = c * 0.05 + st * 0.1;
+    return { hips: [0.07 + lean * 0.8, 0.79 + Math.abs(c) * 0.02 - low * 0.17, -0.03 - low * 0.04], hip: [0.3 + low * 0.25, -1.0, -lean * 1.2], chest: [0.4 + low * 0.35, -0.58 + c * 0.1, -lean * 2.4], head: [0.1 + low * 0.1, -0.12, -lean], ...FLAT,
+      handL: [0.52 + lean, 1.2 - c * 0.08 - low * 0.34, 0.44], handR: [-0.62 + lean, 1.34 + c * 0.1 - low * 0.1, -0.34], palmL: [0.75, 0.02 - low * 0.2, 0.65], palmR: [-0.9, 0.15, -0.4], elbowL: [0.3, -0.9, -0.2], elbowR: [-0.2, -0.9, -0.3],
+      footL: [0.03, 0.228, 0.3], footR: [0.03, 0.27, -0.36], toeL: 0, toeR: 0, twistL: -1.05, twistR: -1.4, kneeL: [-0.9, 0.6, 0.45], kneeR: [-0.95, 0.5, 0.1] };
+  },
   sofa: (t) => ({ hips: [-0.14, 1.02, -0.36], hip: [0, 3.14, 1.45], chest: [0, 3.14, 0.92], head: [0.05, 3.0 + sin(t * 1.7) * 0.2, 0.25], handR: [0.47, 1.36, -0.4], palmR: [0.05, 1, 0], gripR: 0.3, faceR: [-1, 0.2, 0], elbowR: [0.6, -1, 0], handL: [-0.2, 1.21, -0.48], palmL: [-1, -0.25, -0.2], gripL: 0.15, faceL: [0, -1, 0], elbowL: [0.2, 0.6, -1], footR: [-0.92, 0.96, -0.36], footL: [-0.64, 0.97 + Math.max(0, sin(t * 2.6)) * 0.02, -0.5], toeL: -0.4, toeR: -0.2, twistL: -2.2, twistR: -1.9, kneeR: [0, 0.2, -1], kneeL: [0.1, 1, -0.6] }),
   donut: (t) => ({ hips: [0, 0.46, -0.24], hip: [1.45, 0, sin(t * 5) * 0.06], chest: [1.2, 0, 0], head: [0.15, 0, 0], ...POINT, ...both({ knee: [0.15, -1, 0.1], palm: [0.5, 0.1, -1], elbow: [0.7, 0.7, 0.2] }), handL: [0.56, 0.52 + sin(t * 9) * 0.09, -0.24], handR: [-0.56, 0.52 + sin(t * 9) * 0.09, -0.24], footL: [0.15, 0.56 + sin(t * 10) * 0.05, -1.02], footR: [-0.15, 0.56 - sin(t * 10) * 0.05, -1.02] }),
   skate: (t) => { const s = sin(t * 3.4) * 0.09; return { hips: [0.05 + s * 0.3, 1.2, -0.36], hip: [0.08, 0, s * 0.6], chest: [0.12, 0, s], head: [0, 0, 0], handL: [0.66, 1.68 - s * 1.2, -0.28], handR: [-0.6, 1.68 + s * 1.2, -0.28], palmL: [1, 0.15, 0.1], palmR: [-1, 0.15, 0.1], ...FLAT, elbowL: [0.2, -1, -0.2], elbowR: [-0.2, -1, -0.2], footL: [0.05, 0.47, -0.4], toeL: 0, kneeL: [0.1, 0, 1], footR: [0.0, 0.87, -0.36], toeR: -0.9, kneeR: [-0.7, 0.3, 1] }; },
 };
 /** How much higher the camera goes, so that the road stays in sight. */
-export const TALL = { kart: 0.5, skate: 0.8, cart: 0.35, sofa: 0.35, soapbox: 0.1, trike: 0.25, chair: 0.2, donut: 0.1, tub: 0.1, luge: 0.05 };
+export const TALL = { kart: 0.5, skate: 0.8, cart: 0.35, sofa: 0.35, soapbox: 0.1, trike: 0.25, chair: 0.2, donut: 0.1, tub: 0.1, luge: 0.75 };
 
 /**
  * For a bend to the left, mirrored for the other side.
@@ -84,7 +90,7 @@ export function moveRider(p, id, how, k, s, t, wide) {
   // spinning: curled up or legs out
   const curl = k.curl ?? 0, near = { kart: 0.13, sofa: 0.24 }[id] ?? 0.36; if (curl > 0.02) blend(p, { chest: [p.hip[0] + 0.62, p.chest[1], p.chest[2]], head: [0.5, 0, 0], ...both({ foot: [0.09, p.hips[1] + 0.1, p.hips[2] + near], free: 1, point: 0.5 }) }, smooth(0, 0.7, curl)); else if (curl < -0.02) { const up = RIM[id] ?? 0; blend(p, { hips: [0, p.hips[1] + up, p.hips[2]], ...both({ foot: [0.54, p.hips[1] + 0.14 + up, p.hips[2] + 0.52], free: 0.7, point: 0.4 }), chest: [p.hip[0] - (up ? 0.1 : 0.3), 0, 0] }, smooth(0, 0.7, -curl)); }
   _push(p, id, how, k, s, wide);
-  const w = smooth(0, 1, k.stunt ?? 0); if (w > 0) blend(p, STUNTS[id](t), w);
+  const w = smooth(0, 1, k.stunt ?? 0); if (w > 0) blend(p, STUNTS[id](t, k), w);
   _strike(p, k, S); _stagger(p, k, id === 'tub' || id === 'soapbox' || id === 'cart' ? 0.5 : 1);
   const b = k.bail ?? 0; if (b > 0) { // dragged behind, holding on, then up again
     const r = smooth(0, 0.5, b) * smooth(1.5, 1.32, b), j = sin(t * 23) * 0.03, T = TOW[id], z = T[2] - 0.92; blend(p, { hips: [sin(t * 9) * 0.1, 0.17 + Math.abs(j), z], hip: [1.5, 0, sin(t * 7) * 0.3], chest: [1.3, 0, sin(t * 7) * 0.2], head: [0.1, 0, 0], ...POINT, ...both({ hand: T, palm: [0, 0.1, 1], face: [0, -1, 0], elbow: [1, -0.1, -0.1], knee: [0.4, -1, 0] }), footL: [0.22, 0.17 + Math.max(0, j) * 3, z - 0.76], footR: [-0.2, 0.17 - Math.min(0, j) * 3, z - 0.74] }, r);
