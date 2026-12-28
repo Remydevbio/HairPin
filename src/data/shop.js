@@ -46,6 +46,36 @@ export const SUITS = [
   { id: 'astro', name: 'Astronaut', price: 650, note: 'Backpack, hoses and lamps. One small slide for man.', parts: true },
   { id: 'gold', name: 'Solid Gold', price: 1000, note: 'You found a lot of coins. Now you look like one.', parts: true },
 ].map((o) => ({ ...o, kind: 'suit', key: 'suit_' + o.id }));
+/** Stickers for the vehicle. cell: place on assets/tex/own_stickers.webp in 1/16 of its width and 1/8 of its height (drawn by tools/assets/ownstickers.mjs); way: points forward, so it is turned round on the left side. */
+export const STICKERS = [
+  { id: 'star', name: 'Star', price: 0, cell: [0, 0, 2, 2] },
+  { id: 'heart', name: 'Heart', price: 0, cell: [2, 0, 2, 2] },
+  { id: 'cool', name: 'Cool', price: 0, cell: [4, 0, 2, 2] },
+  { id: 'sign', name: 'Hairpin Ahead', price: 0, cell: [6, 0, 2, 2] },
+  { id: 'eight', name: 'Eight Ball', price: 30, cell: [8, 0, 2, 2] },
+  { id: 'paw', name: 'Paw', price: 30, cell: [10, 0, 2, 2] },
+  { id: 'ghost', name: 'Ghost', price: 40, cell: [12, 0, 2, 2] },
+  { id: 'banana', name: 'Banana', price: 40, cell: [14, 0, 2, 2] },
+  { id: 'pizza', name: 'Pizza', price: 50, cell: [0, 2, 2, 2] },
+  { id: 'cactus', name: 'Cactus', price: 50, cell: [2, 2, 2, 2] },
+  { id: 'alien', name: 'Visitor', price: 60, cell: [4, 2, 2, 2] },
+  { id: 'cat', name: 'Black Cat', price: 60, cell: [6, 2, 2, 2] },
+  { id: 'skull', name: 'Skull', price: 80, cell: [8, 2, 2, 2] },
+  { id: 'rocket', name: 'Rocket', price: 80, cell: [10, 2, 2, 2], way: true },
+  { id: 'octopus', name: 'Octopus', price: 100, cell: [12, 2, 2, 2] },
+  { id: 'crown', name: 'Crown', price: 120, cell: [14, 2, 2, 2] },
+  { id: 'chequer', name: 'Finish Flag', price: 0, cell: [0, 4, 4, 2] },
+  { id: 'stripes', name: 'Seventies', price: 40, cell: [4, 4, 4, 2], way: true },
+  { id: 'sideways', name: 'Sideways', price: 50, cell: [8, 4, 4, 2] },
+  { id: 'work', name: 'Late Again', price: 60, cell: [12, 4, 4, 2] },
+  { id: 'eyes', name: 'Angry Eyes', price: 70, cell: [0, 6, 4, 2] },
+  { id: 'wings', name: 'Wings', price: 80, cell: [4, 6, 4, 2] },
+  { id: 'flames', name: 'Flames', price: 100, cell: [8, 6, 4, 2], way: true },
+  { id: 'teeth', name: 'Shark Mouth', price: 120, cell: [12, 6, 4, 2] },
+].map((o) => ({ ...o, kind: 'sticker', key: 'sticker_' + o.id }));
+/** Where they go. */
+export const SPOTS = [{ id: 'back', name: 'Back' }, { id: 'side', name: 'Sides' }, { id: 'front', name: 'Front' }];
+export const stickerOf = (id) => STICKERS.find((o) => o.id === id) ?? null;
 /** Shelves of the shop: what is worn there when nothing is bought, and what can be had. */
 export const SHELVES = [{ kind: 'hat', name: 'Helmets and hats', own: { id: '', kind: 'hat', key: 'hat_none', name: 'Race Helmet', price: 0, note: 'Light, safe and in the colours of your suit.' }, goods: HATS },
   { kind: 'suit', name: 'Suits', own: { id: '', kind: 'suit', key: 'suit_none', name: 'Race Suit', price: 0, note: 'Leather in the colours of your vehicle, with your number on the back.' }, goods: SUITS }];

@@ -6,7 +6,7 @@ import { LESSONS, SCHOOL, words } from '../data/school.js';
 import { thumbsShow } from './thumbs.js';
 import { TOYS, toyOf } from '../data/toys.js';
 import { LIVERIES } from '../render/toy.js';
-import { SHELVES, shelfOf } from '../data/shop.js';
+import { SHELVES, STICKERS, SPOTS, shelfOf, stickerOf } from '../data/shop.js';
 import { VIEWS } from '../render/cam.js';
 import { feelOf } from '../sim/kart.js';
 import { clock, goalState } from '../data/goals.js';
@@ -15,6 +15,8 @@ import { firsts } from '../data/unlock.js';
 import PAR from '../data/par.json';
 const pic = (id, small) => `${import.meta.env.BASE_URL}assets/shots/${id}${small ? '_s' : ''}.webp`;
 const ware = (o) => `${import.meta.env.BASE_URL}assets/shop/${o.key}.webp`;
+/** The part of the sticker sheet that shows one sticker. */
+const cell = ({ cell: [x, y, w, h] }) => `aspect-ratio:${w}/${h};background:url(${import.meta.env.BASE_URL}assets/tex/own_stickers.webp) ${(x / (16 - w)) * 100}% ${(y / (8 - h)) * 100}% / ${(16 / w) * 100}% ${(8 / h) * 100}%`;
 const logo = () => h('div.logo', { 'aria-label': 'Hairpin' }, h('span', 'Hairpin'), svg('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true' }, svg('path', { d: 'M12 40V20a11 11 0 0 1 22 0v8', class: 'line' }), svg('path', { d: 'M34 39L26 27h16z', class: 'head' })));
 
 /** Every menu. They only read the save and call back into the game. */
@@ -58,9 +60,9 @@ export class Screens {
   garage(view) {
     const { save, game } = this, d = save.data, stat = (n, v) => h('div.stat', h('dt', n), h('dd', h('i', { style: `width:${Math.round(Math.min(1, Math.max(0.08, v)) * 100)}%` }))), cur = this.pick ?? toyOf(d.toy), ok = save.stars >= cur.stars;
     const list = h('nav.toys', { 'aria-label': 'Vehicles' }, TOYS.map((t) => h('button', { type: 'button', 'aria-current': t === cur ? 'true' : undefined, 'data-first': t === cur, onclick: () => { game.sound.click(); this.keep = list.scrollTop + list.scrollLeft; this.pick = t; if (save.stars >= t.stars) { d.toy = t.id; save.write(); } this.garage(view); } }, h('span', t.name), save.stars < t.stars ? h('small', star(true), String(t.stars)) : t.id === d.toy && h('small', 'in use'))));
-    view.focus = null; this._show('garage', h('header', h('h2', 'Garage'), h('div.tools', this.btn('Shop', () => this.shop(view)), this.btn('Done', () => { this.pick = null; game.home(); }))), h('div.turn', { 'aria-hidden': 'true' }), list,
+    view.focus = null; this._show('garage', h('header', h('h2', 'Garage'), h('div.tools', this.btn('Shop', () => this.shop(view)), this.btn('Number, stickers', () => { this.pick = null; this.marks(view); }), this.btn('Done', () => { this.pick = null; game.home(); }))), h('div.turn', { 'aria-hidden': 'true' }), list,
       h('section.spec', h('h1', cur.name), h('p', cur.note), h('p.stunt', 'Stunt: ', h('b', cur.stunt.name)), !ok && h('p.need', `Opens with ${cur.stars} stars. You have ${save.stars}.`), h('dl', stat('Top speed', (0.00262 - cur.drag) / 0.00098), stat('Grip', (cur.grip - 0.6) / 0.55), stat('Slide pull', (cur.drift - 0.82) / 0.32), stat('Quick tail', (cur.agility - 0.5) / 1.2), stat('Calm', (cur.steady - 0.55) / 0.72), stat('Weight', cur.weight / 2.4)), h('div.paint', { role: 'group', 'aria-label': 'Colours' }, LIVERIES.map(([a, b], i) => h('button', { type: 'button', 'aria-label': `Colours ${i + 1}`, 'aria-pressed': String(i === d.livery), style: `--a:${a};--b:${b}`, onclick: () => { d.livery = i; save.write(); game.sound.click(); this.garage(view); } })))));
-    list.scrollTop = this.keep ?? 0; list.scrollLeft = this.keep ?? 0; this._turn(view); view.show(cur, d.livery, d.wear);
+    list.scrollTop = this.keep ?? 0; list.scrollLeft = this.keep ?? 0; this._turn(view); if (view.goal != null) { view.goal = null; view.spin = 0.35; } view.show(cur, d.livery, d.wear, d.marks);
   }
   _turn(view) { const turn = this.el.querySelector('.turn'); let x = null; turn.addEventListener('pointerdown', (e) => { x = e.clientX; turn.setPointerCapture(e.pointerId); }); turn.addEventListener('pointermove', (e) => { if (x !== null) { view.drag(e.clientX - x); x = e.clientX; } }); for (const n of ['pointerup', 'pointercancel']) turn.addEventListener(n, () => (x = null)); }
 
@@ -72,7 +74,19 @@ export class Screens {
     const list = h('nav.wares', { 'aria-label': shelf.name }, all.map((o) => h('button', { type: 'button', 'aria-current': o === cur ? 'true' : undefined, 'data-first': o === cur, onclick: () => { game.sound.wake(); game.sound.click(); if (save.has(o)) save.wear(o); again(o); } }, h('img', { src: ware(o), alt: '', width: 160, height: 160, loading: 'lazy' }), h('span', o.name), o === worn ? h('small.on', 'Worn') : save.has(o) ? h('small', 'Yours') : h('small.price', coin(), num(o.price)))));
     this._show('shop', h('header', h('h2', 'Shop'), h('div.tools', h('span.count', h('span', coin(), num(d.coins))), this.btn('Garage', () => this.garage(view)), this.btn('Done', () => game.home()))), h('div.turn', { 'aria-hidden': 'true' }), SHELVES.length > 1 && h('div.switch.shelves', { role: 'group', 'aria-label': 'Shelves' }, SHELVES.map((s) => this.btn(s.name, () => this.shop(view, s.kind), { pressed: s === shelf }))), list,
       h('section.spec', h('h1', cur.name), h('p', cur.note), !mine && short > 0 && h('p.need', `${num(short)} more coins and it is yours.`), h('div.go', mine ? h('p.worn', tick(), 'You are wearing this.') : this.btn(['Buy for ', coin(), num(cur.price)], take, { cls: 'main', disabled: short > 0 }))));
-    if (keep) [list.scrollLeft, list.scrollTop] = keep; else { const c = list.querySelector('[aria-current]'); list.scrollTop = c.offsetTop - list.clientHeight / 2 + 60; list.scrollLeft = c.offsetLeft - list.clientWidth / 2 + 60; } view.focus = kind; this._turn(view); view.show(toyOf(d.toy), d.livery, { ...d.wear, [kind]: cur.id });
+    if (keep) [list.scrollLeft, list.scrollTop] = keep; else { const c = list.querySelector('[aria-current]'); list.scrollTop = c.offsetTop - list.clientHeight / 2 + 60; list.scrollLeft = c.offsetLeft - list.clientWidth / 2 + 60; } view.focus = kind; this._turn(view); if (view.goal != null) { view.goal = null; view.spin = 0.35; } view.show(toyOf(d.toy), d.livery, { ...d.wear, [kind]: cur.id }, d.marks);
+  }
+
+  /** The number, and a sticker for every spot. Any sticker can be tried; it stays on once it is paid for. */
+  marks(view, tab = this.tab ?? 'number') {
+    const { save, game } = this, d = save.data, m = d.marks, toy = toyOf(d.toy), nr = tab === 'number', same = this.name === 'marks' && this.tab === tab, spot = SPOTS.find((s) => s.id === tab), again = (id) => { this.trying = id; this.marks(view, tab); }; if (!same) this.trying = m[tab]; this.tab = tab;
+    const cur = nr ? null : stickerOf(this.trying), mine = !cur || save.has(cur), short = cur ? cur.price - d.coins : 0, at = same ? this.el.querySelector('.wares') : null, keep = at && [at.scrollLeft, at.scrollTop], key = same && nr && document.activeElement?.dataset.digit;
+    const take = () => { if (!save.pay(cur) || !save.stick(cur, tab)) return; game.sound.event({ type: 'bought' }); view.cheer(); again(cur.id); }, tap = (o) => { game.sound.wake(); game.sound.click(); if (!o || save.has(o)) save.stick(o, tab); again(o?.id ?? ''); };
+    const list = nr ? h('div.digits', { role: 'group', 'aria-label': 'Digits' }, [1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((n) => h('button', { type: 'button', 'data-digit': String(n), 'data-first': same ? key === String(n) : n === 1, onclick: () => { game.sound.wake(); game.sound.click(); save.number((m.number * 10 + n) % 100); again(''); } }, String(n)))) : h('nav.wares.sheetlets', { 'aria-label': 'Stickers' }, [null, ...STICKERS].map((o) => h('button', { type: 'button', 'aria-current': (o?.id ?? '') === (cur?.id ?? '') ? 'true' : undefined, 'data-first': (o?.id ?? '') === (cur?.id ?? ''), onclick: () => tap(o) }, h('i.decal', { 'aria-hidden': 'true', style: o ? cell(o) : '' }), h('span', o ? o.name : 'As built'), (o?.id ?? '') === m[tab] ? h('small.on', 'On it') : o && !save.has(o) ? h('small.price', coin(), num(o.price)) : h('small', o?.price ? 'Yours' : 'Free'))));
+    this._show('marks', h('header', h('h2', 'Stickers'), h('div.tools', h('span.count', h('span', coin(), num(d.coins))), this.btn('Garage', () => this.garage(view)), this.btn('Done', () => game.home()))), h('div.turn', { 'aria-hidden': 'true' }), h('div.switch.shelves', { role: 'group', 'aria-label': 'Places' }, [{ id: 'number', name: 'Number' }, ...SPOTS].map((s) => this.btn(s.name, () => this.marks(view, s.id), { pressed: s.id === tab }))), list,
+      h('section.spec', h('h1', nr ? `Number ${m.number}` : cur ? cur.name : 'As built'), h('p', nr ? 'On every plate and on the back of your race suit. The last two digits you press count.' : cur ? `For the ${spot.name.toLowerCase()} of all your vehicles.` : 'The stickers it came with.'), !mine && short > 0 && h('p.need', `${num(short)} more coins and it is yours.`), cur && !mine && h('div.go', this.btn(['Buy for ', coin(), num(cur.price)], take, { cls: 'main', disabled: short > 0 }))));
+    if (keep && !nr) [list.scrollLeft, list.scrollTop] = keep; else if (!nr) { const c = list.querySelector('[aria-current]'); list.scrollTop = c.offsetTop - list.clientHeight / 2 + 60; list.scrollLeft = c.offsetLeft - list.clientWidth / 2 + 60; }
+    if (!same) { view.look(tab, d.toy); } this._turn(view); view.show(toy, d.livery, d.wear, nr ? m : { ...m, [tab]: cur?.id ?? '' });
   }
 
   results(o) {

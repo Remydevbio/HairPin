@@ -74,6 +74,10 @@ Seven bots (`src/sim/bot.js`) drive the same karts with the same inputs as the p
 
 A suit is a picture on the rider's own skin plus, for most, parts that stick out. `tools/assets/suits.py` paints the picture by where a point lies on the body (`rider_map.npz`, written by `tools/blender/rider.py`), so stripes run round arms and legs without a seam; the fourth channel says what the place is made of: 1 cloth, 0.75 leather, 0.45 gloss, 0.1 metal. `suitMaterial()` switches between leather and picture with a number, nothing is compiled again. `tools/blender/extras.py` builds capes, shells, wings and tails round the standing body; each part is named after the bone it hangs on. `_fly` means it hangs from a hinge: `Toy._wear()` lifts it with the speed, swings it out in a slide and folds it over the back of the vehicle at rest (`CAPE`). Parts at the hips stay hidden while the rider sits on them.
 
+## Number and stickers
+
+`src/render/decals.js` has the places: per vehicle a size, a point and the way it faces for back, sides and front. When a vehicle is loaded, `lay()` marks the faces below each place and gives them coordinates on the sticker, so a sticker follows the bodywork without any new geometry; where there is no bodywork (trolley, office chair) a small board carries it. The material reads four pairs of numbers: where the sticker is on the sheet and how it fits. Factory stickers in the same place disappear. The sheet is drawn by `tools/assets/ownstickers.mjs` from the list in `src/data/shop.js`. The race number is a small picture that `Toy.mark()` swaps on the plates and on the suit.
+
 ## Driving school
 
 `src/data/school.js` holds the practice road and the lessons: a piece of road, what to say, `step()` which measures progress, and `live()` which gives the words for this moment. `src/sim/school.js` runs them on top of a normal `Run` with one rival, the coach. `src/ui/thumbs.js` draws the moving thumbs or keys on the card. To try one lesson: `game.start('school', { lesson: 6 })` in the console.
