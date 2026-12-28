@@ -9,7 +9,7 @@ import REST from '../data/rider.json';
  */
 const V = (a) => new THREE.Vector3(...(a ?? [0, 0, 0])), Q = () => new THREE.Quaternion(), M = () => new THREE.Matrix4(), { sin, cos, min, max } = Math, clamp = THREE.MathUtils.clamp;
 const R = Object.fromEntries(Object.entries(REST.joints).map(([k, v]) => [k, V(v)])), len = (a, b) => R[a].distanceTo(R[b]), sub = (a, b) => R[a].clone().sub(R[b]);
-const OFF = { belly: sub('belly', 'hips'), chest: sub('chest', 'belly') }, HAND = {}, FINGERS = {}, SOLE = {}; for (const s of 'LR') { OFF['clav' + s] = sub('clav' + s, 'chest'); OFF['arm' + s] = sub('arm' + s, 'clav' + s); OFF['thigh' + s] = sub('thigh' + s, 'hips'); const h = REST.hands[s]; HAND[s] = { dir: V(h.dir), face: V(h.face), bar: V(h.bar).sub(R['hand' + s]), pad: V(h.pad).sub(R['hand' + s]), fore: sub('hand' + s, 'fore' + s).normalize() }; FINGERS[s] = Object.entries(h.fingers); SOLE[s] = { dir: V(R['sole' + s].toArray()), up: V(R['up' + s].toArray()) }; }
+const OFF = { belly: sub('belly', 'hips'), chest: sub('chest', 'belly') }, HEAD = { neck: sub('neck', 'chest'), head: sub('head', 'neck') }, HAND = {}, FINGERS = {}, SOLE = {}; for (const s of 'LR') { OFF['clav' + s] = sub('clav' + s, 'chest'); OFF['arm' + s] = sub('arm' + s, 'clav' + s); OFF['thigh' + s] = sub('thigh' + s, 'hips'); const h = REST.hands[s]; HAND[s] = { dir: V(h.dir), face: V(h.face), bar: V(h.bar).sub(R['hand' + s]), pad: V(h.pad).sub(R['hand' + s]), fore: sub('hand' + s, 'fore' + s).normalize() }; FINGERS[s] = Object.entries(h.fingers); SOLE[s] = { dir: V(R['sole' + s].toArray()), up: V(R['up' + s].toArray()) }; }
 const a1 = V(), a2 = V(), a3 = V(), t1 = V(), t2 = V(), t3 = V(), u = V(), w = V(), ax = V(), wrist = V(), m1 = M(), m2 = M(), q1 = Q(), q2 = Q(), q3 = Q(), eu = new THREE.Euler(0, 0, 0, 'YXZ');
 /** Right-angled frame: x along `dir`, y as close to `pole` as that allows. */
 const frame = (dir, pole, out) => { a1.copy(dir).normalize(); a2.copy(pole).addScaledVector(a1, -pole.dot(a1)).normalize(); a3.crossVectors(a1, a2); return out.makeBasis(a1, a2, a3); };
@@ -54,13 +54,17 @@ export class Rider {
     const kn = bend(hip, f, L.thigh, L.shin, this._v('kn' + s, p['knee' + s]), J[n('shin')]); u.copy(kn).sub(hip); w.copy(f).sub(kn); ax.crossVectors(u, w); this._aim(n('thigh'), u, ax); this._aim(n('shin'), w, ax);
     // the sole at the given slope, or, with `free`, hanging from the shin with the toes pointed by `point`
     const a = p['toe' + s], tw = p['twist' + s] + out * 0.12, free = clamp(p['free' + s], 0, 1); u.set(sin(tw) * cos(a), sin(a), cos(tw) * cos(a)); ax.set(-sin(tw) * sin(a), cos(a), -cos(tw) * sin(a)); DF.setFromRotationMatrix(m2.multiplyMatrices(frame(u, ax, m1), this.F[n('foot')])); if (free > 0.01) { q1.setFromAxisAngle(a1.set(1, 0, 0), 0.9 * p['point' + s] - 0.12); q2.copy(DS).multiply(q1); DF.slerp(q2, free); }
-    q1.copy(DS).invert().multiply(DF); let x = split(q1, a1.set(1, 0, 0), q2); limit(q2, 0.5); x = clamp(x, -0.42, 0.95); DF.copy(DS).multiply(q2).multiply(q3.setFromAxisAngle(a1.set(1, 0, 0), x));
+    q1.copy(DS).invert().multiply(DF); let x = split(q1, a1.set(1, 0, 0), q2); limit(q2, 0.5); x = clamp(x, -0.58, 0.95); DF.copy(DS).multiply(q2).multiply(q3.setFromAxisAngle(a1.set(1, 0, 0), x));
     this._half(n('seat'), 'hips', n('thigh')); this._half(n('knee'), n('thigh'), n('shin')); this._half(n('ankle'), n('shin'), n('foot')); D[n('toes')].copy(DF).multiply(q3.setFromAxisAngle(a1.set(1, 0, 0), -p['ball' + s]));
   }
+  /** For checks: the point a hand holds with, and heel and toe of a boot. */
+  hold(s) { const H = HAND[s]; return H.pad.clone().lerp(H.bar, max(0, this.grip[s])).applyQuaternion(this.D['hand' + s]).add(this.J['hand' + s]); }
+  soles(s) { return [[0.17, -0.084], [-0.075, -0.084]].map(([f, h]) => SOLE[s].dir.clone().multiplyScalar(f).addScaledVector(SOLE[s].up, h).applyQuaternion(this.D['foot' + s]).add(this.J['foot' + s])); }
+  get sole() { return { L: SOLE.L.dir, R: SOLE.R.dir }; }
   /** p: a pose as described in poses.js. */
   pose(p) {
     const { D, J, bones, rest } = this; J.hips.fromArray(p.hips); D.hips.setFromEuler(eu.set(...p.hip)); D.chest.setFromEuler(eu.set(...p.chest)); D.head.setFromEuler(eu.set(...p.head)); this._half('belly', 'hips', 'chest'); this._half('neck', 'chest', 'head');
-    this._from('belly', J.hips, null, D.hips); this._from('chest', J.belly, null, D.belly); for (const s of 'LR') { this._arm(p, s); this._leg(p, s); }
+    this._from('belly', J.hips, null, D.hips); this._from('chest', J.belly, null, D.belly); J.head.copy(HEAD.neck).applyQuaternion(D.chest).add(J.chest).add(a1.copy(HEAD.head).applyQuaternion(D.neck)); for (const s of 'LR') { this._arm(p, s); this._leg(p, s); }
     bones.hips.position.copy(J.hips); for (const [n, up] of this.order) { q1.copy(D[n]).multiply(rest[n]); if (up) bones[n].quaternion.copy(q2.copy(D[up]).multiply(rest[up]).invert()).multiply(q1); else bones[n].quaternion.copy(q1); }
   }
 }

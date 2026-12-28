@@ -5,7 +5,7 @@ import { TALL } from './poses.js';
 const V = () => new THREE.Vector3(), A = V(), B = V(), C = V();
 export const VIEWS = [{ name: 'Close', back: 3.5, up: 1.42, look: 0.72, fov: 66 }, { name: 'Far', back: 5.4, up: 2.15, look: 0.8, fov: 62 }, { name: 'Low', back: 2.7, up: 0.78, look: 0.62, fov: 74 }, { name: 'Very close', back: 1.5, up: 1.06, look: 0.26, fov: 68, wide: 9, near: 1 }];
 /** Very close, the head of the rider must not hide the road: how much higher it goes for each vehicle, and how much further back for the long ones. */
-const NEAR = { trike: [0.05, 0.1], kart: [0.05, 0], soapbox: [0.12, 0.2], cart: [0.62, 0.25], chair: [0.42, 0], tub: [0.42, 0.1], luge: [-0.12, 0.3], sofa: [0.45, 0.1], donut: [0.05, 0], skate: [0.62, 0.15] };
+const NEAR = { trike: [0.2, 0.14], kart: [0.18, 0.04], soapbox: [0.18, 0.2], cart: [0.68, 0.25], chair: [0.5, 0.02], tub: [0.48, 0.1], luge: [-0.08, 0.3], sofa: [0.53, 0.1], donut: [0.11, 0.02], skate: [0.8, 0.18] };
 
 /** Chase camera: follows where the kart is going, not where it points, so slides are seen from the side. Low, wide and nervous at speed. */
 export class Cam {
