@@ -2,7 +2,7 @@
 
 A downhill drift game for the browser. No engine: the road does the pushing, and you control how far the tail hangs out.
 Drift trikes, karts, a bathtub, a sofa and other toys on 40 stages: mountain passes, city streets, water slides, a bobsleigh track, a parking garage, rooftops, a glacier, a volcano. You race seven others.
-A driving school with 16 short lessons teaches the bends, the tricks and the combos.
+A driving school with 17 short lessons teaches the bends, the tricks and the combos.
 
 **Play it: <https://remydevbio.github.io/HairPin/>**
 
@@ -35,6 +35,8 @@ npm run preview      # serves dist/ on http://localhost:5278
 | Stunt, on a straight | Right thumb straight up and hold | Right stick up | Up arrow |
 | Turn 180 | Right thumb down and hold | Right stick down | Down arrow |
 | Spin 360 | Draw a circle with the right thumb | Circle with the right stick | Q, E |
+| Backflip, in the air | Left thumb up, then quickly down | Left stick up, then quickly down | W, then quickly S |
+| Front flip, in the air | Left thumb down, then quickly up | Left stick down, then quickly up | S, then quickly W |
 | Boost | Tap the right side | A, R1, R2 | Space |
 | Kick or punch a rival beside you | Tap the left side | B, L1 | X |
 | Camera: far, close, low, very close | Pause menu or settings | X | C |
@@ -44,7 +46,7 @@ The right thumb moves the vehicle, the left thumb moves the rider. The sticks ap
 
 ## Driving school
 
-"School" in the stage menu. Steer, brake, slide, slingshot, racing line, countersteer, hairpin, switchback, push, boost, 360, 180, stunt, kick, combo and a final run. The road stands still while a card is up, short words on the road tell you when to push and when to let go, and a miss starts the lesson again. It costs nothing and gives no stars.
+"School" in the stage menu. Steer, brake, slide, slingshot, racing line, countersteer, hairpin, switchback, push, boost, 360, 180, stunt, flip, kick, combo and a final run. The road stands still while a card is up, short words on the road tell you when to push and when to let go, and a miss starts the lesson again. It costs nothing and gives no stars.
 
 ## How to be fast
 
@@ -56,6 +58,7 @@ The right thumb moves the vehicle, the left thumb moves the rider. The sticks ap
 - In a 360, lean forward to curl up and spin faster, lean back to stretch the legs and spin slower.
 - On straights, push about once a second. Pushes in rhythm get stronger; hurried ones give nothing.
 - Every vehicle has its own stunt. It pays more the longer you hold it, but you can hardly steer. Hit something and you fall off and lose the chain.
+- In the air you can turn over: up and quickly down on the left stick is a backflip, down and up a front flip. Do it again for a double. Draw a circle with the right stick at the same time and it becomes a backflip 360. Begin right after the take-off, or a moment before: whoever comes down on the head falls off and loses the chain. Roads without a real jump have wooden ramps at the side of the straights, with coins above them.
 - Brush the yellow paint on the inside of bends (clipping points), pass close to walls, sit behind a rival for a slipstream.
 - Points stay in an open chain until it ends. A hard knock loses it, a light one costs half. A boost pays part of it out early.
 - KICK lights up when somebody is beside you: a kick slows them down and pushes them aside, a punch works at arm's length. The angrier ones hit back; you see them lift a leg first.

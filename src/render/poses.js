@@ -94,7 +94,8 @@ export function moveRider(p, id, how, k, s, t, wide) {
     if (S.keep) blend(p, { ['hand' + O]: mir(S.keep, d) }, w); if (S.step) blend(p, { ['foot' + I]: mir(S.step, d) }, w); if (S.rest) blend(p, { ['foot' + O]: mir(S.rest, d) }, w);
   }
   // spinning: curled up or legs out
-  const curl = k.curl ?? 0, near = { kart: 0.13, sofa: 0.24 }[id] ?? 0.36; if (curl > 0.02) blend(p, { chest: [p.hip[0] + 0.62, p.chest[1], p.chest[2]], head: [0.5, 0, 0], ...both({ foot: [0.09, p.hips[1] + 0.1, p.hips[2] + near], free: 1, point: 0.5 }) }, smooth(0, 0.7, curl)); else if (curl < -0.02) { const up = RIM[id] ?? 0; blend(p, { hips: [0, p.hips[1] + up, p.hips[2]], ...both({ foot: [0.54, p.hips[1] + 0.14 + up, p.hips[2] + 0.52], free: 0.7, point: 0.4 }), chest: [p.hip[0] - (up ? 0.1 : 0.3), 0, 0] }, smooth(0, 0.7, -curl)); }
+  const ball = k.ball ?? 0, curl = (k.curl ?? 0) * (1 - ball) + ball, near = { kart: 0.13, sofa: 0.24 }[id] ?? 0.36; if (curl > 0.02) blend(p, { chest: [p.hip[0] + 0.62, p.chest[1], p.chest[2]], head: [0.5, 0, 0], ...both({ foot: [0.09, p.hips[1] + 0.1, p.hips[2] + near], free: 1, point: 0.5 }) }, smooth(0, 0.7, curl)); else if (curl < -0.02) { const up = RIM[id] ?? 0; blend(p, { hips: [0, p.hips[1] + up, p.hips[2]], ...both({ foot: [0.54, p.hips[1] + 0.14 + up, p.hips[2] + 0.52], free: 0.7, point: 0.4 }), chest: [p.hip[0] - (up ? 0.1 : 0.3), 0, 0] }, smooth(0, 0.7, -curl)); }
+  if (ball > 0.01) p.head[0] += ((k.flipTo || k.flip) > 0 ? -0.85 : 0.1) * ball; // looks for the ground
   _push(p, id, how, k, s, wide);
   const w = smooth(0, 1, k.stunt ?? 0); if (w > 0) { const via = VIA[id]; if (via) blend(p, via, smooth(0, 0.5, k.stunt)); blend(p, STUNTS[id](t, k), via ? smooth(0.35, 1, k.stunt) : w); }
   _strike(p, k, S); _stagger(p, k, id === 'tub' || id === 'soapbox' || id === 'cart' ? 0.5 : 1);

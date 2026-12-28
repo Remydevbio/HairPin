@@ -28,6 +28,7 @@ export class Coins {
   update(dt, eye) {
     if (!this.mesh) return; this.t += dt; this.at.forEach((a, i) => {
       let k = a.k, up = 0, spin = this.t * 3 + i * 0.35; if (a.gone) { a.gone += dt; const u = a.gone / UP; if (u >= 1) k = 0; else { up = 0.9 * (1 - (1 - u) ** 2); k *= 1 - u * u; spin += u * 9; } } else if (eye && eye.distanceTo(a.p) > FAR) k = 0;
+      if (eye && k) k *= Math.min(1, Math.max(0, (eye.distanceTo(a.p) - 1.4) / 2.4)); // never right in front of the camera
       this.mesh.setMatrixAt(i, Mx.compose(P.copy(a.p).addScaledVector(a.n, up + (a.gone ? 0 : Math.sin(this.t * 2.2 + i) * 0.035)), Q.copy(a.q).multiply(Z.setFromAxisAngle(Yax, spin)), S.setScalar(Math.max(1e-4, k))));
     }); this.mesh.instanceMatrix.needsUpdate = true;
   }
