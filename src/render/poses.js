@@ -1,11 +1,14 @@
 /**
  * Where the rider's body goes. A pose is a set of targets in the vehicle's space (x to the rider's left, y up, z ahead, metres):
  *   hips; hip, chest, head: turns [forward, left, right side down] in radians; handL/R with the way the hand points; footL/R (ankles),
- *   toeL/R: slope of the foot, twistL/R: foot turned to the left; kneeL/R, elbowL/R: which way they bend.
+ *   toeL/R: slope of the sole, twistL/R: foot turned to the left; kneeL/R, elbowL/R: which way they bend.
+ *   gripL/R: 1 a fist round a bar (the hand target is the middle of the bar), 0 open (the target is the middle of the palm);
+ *   faceL/R: where the palm looks (all zero: as the arm has it); freeL/R: 1 lets the foot hang from the shin instead of using toe and twist,
+ *   with the toes pointed by pointL/R; ballL/R: toes bent up.
  */
 import { clamp, smooth } from '../sim/rng.js';
 import { BACK as HOME } from '../sim/strike.js';
-export const newPose = () => ({ hips: [0, 0, 0], hip: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0], handL: [0, 0, 0], handR: [0, 0, 0], palmL: [0, 0, 1], palmR: [0, 0, 1], footL: [0, 0, 0], footR: [0, 0, 0], toeL: 0, toeR: 0, twistL: 0, twistR: 0, kneeL: [0.32, 1, 0.12], kneeR: [-0.32, 1, 0.12], elbowL: [0.75, -0.62, -0.35], elbowR: [-0.75, -0.62, -0.35] });
+export const newPose = () => ({ hips: [0, 0, 0], hip: [0, 0, 0], chest: [0, 0, 0], head: [0, 0, 0], handL: [0, 0, 0], handR: [0, 0, 0], palmL: [0, 0, 1], palmR: [0, 0, 1], footL: [0, 0, 0], footR: [0, 0, 0], toeL: 0, toeR: 0, twistL: 0, twistR: 0, faceL: [0, 0, 0], faceR: [0, 0, 0], gripL: 1, gripR: 1, freeL: 0, freeR: 0, pointL: 0.3, pointR: 0.3, ballL: 0, ballR: 0, kneeL: [0.32, 1, 0.12], kneeR: [-0.32, 1, 0.12], elbowL: [0.75, -0.62, -0.35], elbowR: [-0.75, -0.62, -0.35] });
 /** Moves pose `p` a share `w` of the way to the targets in `t`. */
 export function blend(p, t, w) { if (w <= 0) return; for (const k in t) { const a = t[k]; if (typeof a === 'number') p[k] += (a - p[k]) * w; else for (let i = 0; i < 3; i++) p[k][i] += (a[i] - p[k][i]) * w; } }
 /** The same on both sides: give the left one. */
