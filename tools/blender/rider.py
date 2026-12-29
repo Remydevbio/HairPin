@@ -26,14 +26,15 @@ def ring(tip, arc): # middle of a finger, `arc` metres from its tip
         if at + d >= arc: return p + (m - p) * (arc - at) / d
         at += d; p = m
 # joints, standing. Fingers from the mesh itself: tip vertex, then how far the joints lie from it
-J = dict(hips=A3(0, -.004, .868), belly=A3(0, -.012, .975), chest=A3(0, -.004, 1.08), neck=A3(0, .004, 1.405), head=A3(0, -.018, 1.475)); S1 = dict(clav=A3(.028, -.012, 1.385), arm=A3(.19, .004, 1.338), fore=A3(.294, -.002, 1.082), hand=A3(.376, -.064, .878), thigh=A3(.094, -.006, .845), shin=A3(.143, .03, .43), foot=A3(.172, .052, .08), ball=A3(.21, -.068, .02), tip=A3(.236, -.14, .02))
+J = dict(hips=A3(0, -.004, .868), belly=A3(0, -.012, .975), chest=A3(0, -.004, 1.08), neck=A3(0, .004, 1.408), head=A3(0, -.018, 1.489)); S1 = dict(clav=A3(.028, -.012, 1.385), arm=A3(.19, .004, 1.338), fore=A3(.294, -.002, 1.082), hand=A3(.376, -.064, .878), thigh=A3(.094, -.006, .845), shin=A3(.143, .03, .43), foot=A3(.172, .052, .08), ball=A3(.21, -.068, .02), tip=A3(.236, -.14, .02))
 TIPS = {'i': (9857, .022, .044, .066, .021), 'm': (10124, .025, .052, .076, .02), 'r': (9673, .024, .049, .07, .02), 'p': (9904, .02, .038, .056, .02)}
 for f, (t, a, b, c, back) in TIPS.items(): p1, p2, w = ring(t, a), ring(t, b), ring(t, c); S1[f + '3'] = p1; S1[f + '2'] = p2; S1[f + '1'] = w + nrm(nrm(w - p2) + nrm(S1['hand'] - w)) * back; S1[f + '4'] = v[t].copy()
 S1.update(t3=ring(9922, .028), t2=ring(9922, .057), t1=A3(.383, -.083, .862), t4=v[9922].copy())
-# a little longer below the knee and the elbow, slightly larger hands
+# a little longer below the knee and the elbow, slightly larger hands, shoulders a little wider and higher
 def pull(p, a, b, k, keep): d = b - a; L_ = np.linalg.norm(d); d = d / L_; t = np.clip((p - a) @ d, 0, L_) * keep; return p + d * (t * (k - 1))[..., None]
+WIDE = A3(.014, 0, .008); FROM = {k: S1[k] + WIDE for k in ('fore', 'hand')}
 def shape(p, s):
-    p = p * A3(s, 1, 1); x = p[..., 0]; z = p[..., 2]; arm = (x > .2) & (z > .5); hand = arm & (((p - S1['hand']) @ nrm(S1['hand'] - S1['fore'])) > -.01); p = np.where(hand[..., None], S1['hand'] + (p - S1['hand']) * 1.07, p); p = pull(p, S1['fore'], S1['hand'], 1.09, arm * 1.); p = pull(p, S1['shin'], A3(.172, .052, .08), 1.07, ((z < .6) & (x > 0)) * 1.); return p * A3(s, 1, 1)
+    p = p * A3(s, 1, 1); p = p + WIDE * np.where((p[..., 0] > .2) & (p[..., 2] > .5), 1, step(.06, .18, p[..., 0]) * step(.98, 1.24, p[..., 2]) * step(1.47, 1.42, p[..., 2]))[..., None]; x = p[..., 0]; z = p[..., 2]; arm = (x > .2) & (z > .5); hand = arm & (((p - FROM['hand']) @ nrm(FROM['hand'] - FROM['fore'])) > -.01); p = np.where(hand[..., None], FROM['hand'] + (p - FROM['hand']) * 1.07, p); p = pull(p, FROM['fore'], FROM['hand'], 1.09, arm * 1.); p = pull(p, S1['shin'], A3(.172, .052, .08), 1.07, ((z < .6) & (x > 0)) * 1.); return p * A3(s, 1, 1)
 v = np.where(v[:, :1] >= 0, shape(v, 1), shape(v, -1)); S1 = {k: shape(p[None], 1)[0] for k, p in S1.items()}
 for s, n in SIDES: J.update({k + n: p * A3(s, 1, 1) for k, p in S1.items()})
 LIFT = J['hips'].copy()
@@ -43,12 +44,24 @@ def normals(x):
     for f in FT: c = np.cross(x[f[:, 1]] - x[f[:, 0]], x[f[:, 2]] - x[f[:, 0]]); [np.add.at(n, f[:, i], c) for i in range(3)]
     return nrm(n)
 FT = [np.array([(f[0], f[1], f[2]) for f in F]), np.array([(f[0], f[2], f[-1]) for f in F])]
+v[:, 2] += .014 * step(1.415, 1.465, v[:, 2]) # a little more neck between collar and helmet
 ax_ = np.abs(v[:, 0]); mirror1 = v * A3(1, 1, 1); mirror1[:, 0] = ax_
-arm_t = axis(mirror1, S1['arm'], S1['fore'])[0]; fore_t = axis(mirror1, S1['fore'], S1['hand'])[0]; is_arm = (ax_ > .2) & (v[:, 2] > .5) & (arm_t > .15); hand = is_arm * step(.96, 1.05, fore_t); torso = (~is_arm) * step(.70, .8, v[:, 2]) * step(1.47, 1.42, v[:, 2])
-# leather lies smoothly over the anatomy
-v = relax(v, 14, .5 * torso); v = relax(v, 4, .4 * (1 - hand)); N0 = normals(v); thick = .0105 * torso + (1 - torso) * (1 - hand) * .0085 + hand * .0016; thick = relax(thick, 4); v = v + N0 * thick[:, None]
-hump = step(.085, .02, np.abs(v[:, 0])) * step(1.2, 1.33, v[:, 2]) * step(1.455, 1.4, v[:, 2]) * step(0, .05, v[:, 1]) * (~is_arm); v = v + A3(0, .75, .5) * (hump * .034)[:, None]
-keep = [i for i, f in enumerate(F) if .205 < np.mean([v[j, 2] for j in f]) < 1.475]; used = np.unique([j for i in keep for j in F[i]]); idx = -np.ones(len(v), int); idx[used] = np.arange(len(used)); bv = v[used]; bf = [tuple(int(idx[j]) for j in F[i]) for i in keep]; buv = [UV[i] for i in keep]
+arm_t = axis(mirror1, S1['arm'], S1['fore'])[0]; fore_t = axis(mirror1, S1['fore'], S1['hand'])[0]; is_arm = (ax_ > .2) & (v[:, 2] > .5) & (arm_t > .15); hand = is_arm * step(.96, 1.05, fore_t); torso = (~is_arm) * step(.70, .8, v[:, 2]) * step(1.485, 1.43, v[:, 2])
+# leather lies smoothly over the anatomy: flat over belly and ribs, looser over chest and shoulder blades, close to the neck
+def collar(p):
+    """Height above the seam of the stand-up collar, which runs round the base of the neck: low in front, high behind."""
+    a = np.arctan2(np.abs(p[..., 0]), -(p[..., 1] + .012)); return p[..., 2] - (1.431 - .037 * np.clip(np.cos(a), 0, 1) ** 1.6)
+high = step(1.12, 1.28, v[:, 2]); near = step(-.05, .0, collar(v)) * (~is_arm); jaw = (v[:, 2] > 1.42) & (v[:, 1] < -.088) & (~is_arm);
+v = relax(v, 14, .5 * torso * (1 - high)); v = relax(v, 5, .42 * torso * high * (1 - .5 * near)); v = relax(v, 4, .4 * (1 - hand) * (1 - .5 * near)); N0 = normals(v); thick = (.0105 - .002 * high) * torso + (1 - torso) * (1 - hand) * .0085 + hand * .0016; thick = relax(thick * (1 - .6 * near), 4); v = v + N0 * thick[:, None]
+keep = [i for i, f in enumerate(F) if .205 < np.mean([v[j, 2] for j in f]) < 1.489 and sum(jaw[j] for j in f) < 2]
+def rim_(): # corners on the edge of the neck
+    n = {}; [n.__setitem__(e, n.get(e, 0) + 1) for q in keep for f in (F[q],) for e in (tuple(sorted((f[i - 1], f[i]))) for i in range(len(f)))]; return {j for e, k in n.items() if k == 1 for j in e if v[j, 2] > 1.4}
+while True: # an even edge under the helmet, without faces that would become flat
+    rim = rim_(); flat = [q for q in keep if sum(j in rim for j in F[q]) > 2]
+    if not flat: break
+    keep = [q for q in keep if q not in flat]
+v[list(rim), 2] = v[list(rim), 2].mean(); v[list(rim), 1] = np.maximum(v[list(rim), 1], -.083); print('neck edge at', round(float(v[list(rim)[0], 2]), 3), len(rim), 'corners')
+used = np.unique([j for i in keep for j in F[i]]); idx = -np.ones(len(v), int); idx[used] = np.arange(len(used)); bv = v[used]; bf = [tuple(int(idx[j]) for j in F[i]) for i in keep]; buv = [UV[i] for i in keep]
 def raw(name, vv, ff, uv=None):
     me = bpy.data.meshes.new(name); me.from_pydata(np.asarray(vv).tolist(), [], ff); me.update(); me.polygons.foreach_set('use_smooth', [True] * len(me.polygons)); o = link(bpy.data.objects.new(name, me))
     if uv: l = me.uv_layers.new(name='UVMap'); l.data.foreach_set('uv', np.array([c for f in uv for c in f], np.float32).ravel())
@@ -66,16 +79,19 @@ def panels(p):
     q = p.copy(); q[..., 0] = np.abs(q[..., 0]); arm = (q[..., 0] > .2) & (q[..., 2] > .5); at, ar, ao = axis(q, S1['arm'], S1['fore']); ft, fr, fo = axis(q, S1['fore'], S1['hand']); tt, tr, to = axis(q, S1['thigh'], S1['shin']); st, sr, so = axis(q, S1['shin'], S1['foot'])
     La, Lf, Lt, Ls = (np.linalg.norm(S1[b] - S1[a]) for a, b in (('arm', 'fore'), ('fore', 'hand'), ('thigh', 'shin'), ('shin', 'foot'))); arm = arm & (at > .1); return dict(q=q, x=q[..., 0], y=q[..., 1], z=q[..., 2], arm=arm, at=at, ao=ao, ft=ft, fo=fo, tt=tt, to=to, st=st, so=so, La=La, Lf=Lf, Lt=Lt, Ls=Ls)
 def sculpt(p):
-    g = panels(p); n = noise(p, 13); n2 = noise(p + .3, 60); n3 = noise(p * A3(1, 1, .6) + .7, 19); arm = g['arm'] * step(.1, .32, g['at']); leg = (~g['arm']) * step(.9, .8, g['z']); out = np.zeros(p.shape[:-1], np.float32); inn = lambda o, d: step(-.25, .75, nrm(o) @ nrm(A3(*d))); patch = lambda q=0.: step(-.35, .45, n3 + q)
+    g = panels(p); n = noise(p, 13); n2 = noise(p + .3, 60); n3 = noise(p * A3(1, 1, .6) + .7, 19); soft = g['arm'] * step(.2, .23, g['x']); arm = soft * step(.1, .32, g['at']); leg = (~g['arm']) * step(.9, .8, g['z']); out = np.zeros(p.shape[:-1], np.float32); inn = lambda o, d: step(-.25, .75, nrm(o) @ nrm(A3(*d))); patch = lambda q=0.: step(-.35, .45, n3 + q)
     fold = lambda t, f, k=2.6: (lambda w: np.sign(w) * np.abs(w) ** .8)(np.sin(t * f + n * k + n3 * 1.3))
     elb = np.exp(-((g['at'] - 1) * g['La'] / .055) ** 2); out += arm * elb * inn(g['ao'], (-.2, -1, .1)) * .0042 * fold(g['at'] * g['La'], 330, 1.6)
-    out += g['arm'] * step(.1, .25, g['at']) * step(.6, .25, g['at']) * inn(g['ao'], (-1, -.4, 0)) * .0024 * fold(g['at'] * g['La'], 200) * patch()
+    out += soft * step(.1, .25, g['at']) * step(.6, .25, g['at']) * inn(g['ao'], (-1, -.4, 0)) * .0024 * fold(g['at'] * g['La'], 200) * patch()
     out += arm * step(.08, .3, g['ft']) * step(1.0, .7, g['ft']) * .0011 * fold(g['ft'] * g['Lf'], 170) * patch(.1)
     kn = np.exp(-((g['tt'] - 1) * g['Lt'] / .065) ** 2); out += leg * kn * inn(g['to'], (0, 1, 0)) * .0042 * fold(g['tt'] * g['Lt'], 290, 1.7)
     out += leg * step(.3, .04, g['tt']) * step(-.02, .04, g['tt']) * inn(g['to'], (0, -1, 0)) * .0034 * fold(g['tt'] * g['Lt'] + g['x'] * .5, 190, 2.2)
     out += leg * step(.06, .3, g['st']) * .0017 * fold(g['st'] * g['Ls'], 120, 3.4) * patch() + leg * step(.2, .5, g['tt']) * step(.85, .6, g['tt']) * .0014 * fold(g['tt'] * g['Lt'], 95, 3.6) * patch()
     tor = (1 - g['arm']) * step(.86, .92, g['z']) * step(1.4, 1.3, g['z']); out += tor * np.exp(-((g['z'] - 1.0) / .055) ** 2) * inn(p * A3(1, 1, 0), (0, -1, 0)) * .003 * fold(g['z'], 210, 2.4) * patch(.2)
-    out += tor * step(1.1, 1.2, g['z']) * step(.08, .13, g['x']) * .0013 * fold(g['x'] + g['z'] * .5, 170) * patch(-.1)
+    out += tor * step(1.1, 1.2, g['z']) * step(.08, .13, g['x']) * step(.2, .165, g['x']) * .0013 * fold(g['x'] + g['z'] * .5, 170) * patch(-.1)
+    c = np.where(g['arm'] | (g['z'] < 1.36), -1, collar(p)); out += tor * step(1.25, 1.4, g['z']) * step(-.02, -.05, c) * step(.03, .06, g['x']) * step(.2, .165, g['x']) * .0010 * fold(g['x'] * .8 - g['z'], 150, 1.8) * patch(-.15) # small folds between neck and shoulder
+    out = out * step(.0, -.004, c) + .0042 * step(-.0005, .0025, c) * step(.0345, .032, c) + .0016 * np.exp(-((c - .0035) / .0016) ** 2) - .0013 * np.exp(-((c + .0012) / .0011) ** 2) # the collar: piping, band, upper edge
+    out += (g['y'] < 0) * (.0019 * step(.0008, -.0008, np.maximum(np.abs(p[..., 0] - .006) - .019, np.abs(c - .0175) - .0065)) - .0022 * np.exp(-((p[..., 0] + .013) / .0012) ** 2) * step(-.06, -.01, c) * step(.032, .028, c)) * (c > -.5) # its tab and the end of the zip
     out += (n2 * .0005 + n * .0008) * (1 - step(.97, 1.03, g['ft']) * g['arm'])
     out += step(.003, -.004, stretch(g)) * (ribs(np.where(g['arm'], g['at'] * g['La'], np.where(g['z'] > .86, g['z'], g['tt'] * g['Lt'])), .0085) - .35) * .0032 - out * step(.003, -.004, stretch(g)) * .7
     return out - .0045 * g['arm'] * step(.6, .7, g['ft']) * step(1.06, .98, g['ft']) # the sleeve goes inside the cuff
@@ -122,7 +138,7 @@ for s, n in SIDES:
     G.d = np.maximum(G.d, .021 - q[..., 2]); foot2 = G.d.copy(); iz = lambda z: int(np.clip(round((z - G.lo[2]) / G.vox), 0, G.n[2] - 1)); plan = foot2[:, :, iz(.024):iz(.05)].min(2)[:, :, None]; spring = .010 * step(-.1, -.2, q[..., 1]) + .003 * step(.03, .075, q[..., 1]); zz = q[..., 2] - spring
     sole = np.maximum(plan - .0045, np.maximum(-.004 - zz, zz - .024)); sole = np.maximum(sole, -.0 - .0035 + .0025 * step(.6, .8, ribs(q[..., 1] + .3 * np.abs(q[..., 0]), .017)) - zz); G.d = np.minimum(G.d, sole + .0); mid_ = np.abs(zz - .0085) < .0012; G.d = np.where(mid_ & (plan > -.008), G.d + .0016, G.d); part('boot' + n, G, 2300, 'boot')
 # helmet
-H = A3(0, -.038, 1.563); G = Field(H - A3(.155, .2, .19), H + A3(.155, .235, .17), .0019); P_ = G.box(G.lo, G.lo + (G.n - 1) * G.vox)[1]; q = P_ - H; ga = lambda pr, k=.02, **o: G.add(*pr, k=k, **o); ax = np.abs(q[..., 0])
+H = A3(0, -.038, 1.577); G = Field(H - A3(.155, .2, .19), H + A3(.155, .235, .17), .0019); P_ = G.box(G.lo, G.lo + (G.n - 1) * G.vox)[1]; q = P_ - H; ga = lambda pr, k=.02, **o: G.add(*pr, k=k, **o); ax = np.abs(q[..., 0])
 ga(ell(H + A3(0, .012, .012), (.121, .15, .133))); ga(ell(H + A3(0, .03, -.05), (.112, .122, .095)), .05); ga(caps(H + A3(-.05, -.088, -.082), H + A3(.05, -.088, -.082), .042), .05); ga(caps(H + A3(0, -.106, -.084), H + A3(0, -.09, -.08), .039), .04); ga(ell(H + A3(0, -.05, -.012), (.102, .112, .088)), .045) # shell, neck roll, chin bar
 ga(caps(H + A3(-.035, .13, .07), H + A3(.035, .13, .07), .02, .02), .05); ga(rbox(H + A3(0, .158, .066), (.052, .03, .006), .005, np.array([[1, 0, 0], [0, .94, -.34], [0, .34, .94]])), .012) # small wing
 G.d = np.maximum(G.d, -(q[..., 2] + .137 - .02 * step(-.02, -.14, q[..., 1]) - .008 * step(.0, .12, q[..., 1]))); ga(ell(H + A3(0, 0, -.17), (.083, .1, .115)), .012, sub=True); smooth_ = G.d.copy()

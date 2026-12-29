@@ -27,9 +27,9 @@ Pipes (water slide, bobsleigh, storm drain) are the same road with a curved cros
 
 `src/sim/body.js` turns the left thumb (`lean`) into what the rider does, and the right stick held straight up into the stunt. What it means depends on the moment: `foot`, `dig` and `hang` in a slide, `curl` in a 360, `rowV` (a push) and `brake` on a straight. All of them are plain numbers on the kart, so bots, rivals and tests use the same moves as the player.
 
-`src/render/poses.js` turns those numbers into a pose: targets for hips, chest, head, hands and feet in the vehicle's space. `Rider.pose()` in `src/render/rider.js` bends arms and legs to reach them, closes the hands round a bar or opens them flat, and stops wrists and ankles where real ones stop. Helper bones (elbow, knee, seat, ankle, belly, neck, twist) take half of a bend, so that limbs stay full. How the hands hold each vehicle is in `HOLD` in `src/render/toy.js`.
+`src/render/poses.js` turns those numbers into a pose: targets for hips, chest, head, hands and feet in the vehicle's space. `Rider.pose()` in `src/render/rider.js` bends arms and legs to reach them, closes the hands round a bar or opens them flat, and stops wrists and ankles where real ones stop. Helper bones (elbow, knee, seat, ankle, belly, neck, twist, shoulder) take half of a bend, so that limbs stay full. The shoulders go up, ahead and out with the arms but hardly drop; when a hand that holds on still falls short, `_stretch()` leans the chest towards it. How the hands hold each vehicle is in `HOLD` in `src/render/toy.js`.
 
-The model has 61 bones and 25,000 triangles; riders further away use `rider_far` with 6,000 on the same bones. To rebuild it:
+The model has 63 bones and 24,000 triangles; riders further away use `rider_far` with 6,000 on the same bones. To rebuild it:
 
 ```sh
 python3 -I tools/assets/human.py                                          # Blender Studio's base body (CC0) into .cache
@@ -38,12 +38,15 @@ python3 tools/blender/pack.py                                             # pict
 LOOK=<folder> blender -b --disable-autoexec -P tools/blender/rider.py     # only clay pictures of the shape
 ```
 
+The costumes are made on this body. When its shape changes, build them again in this order: `tools/assets/suits.py` (pictures), `tools/blender/extras.py` (parts), the angles in `CAPE` in `src/render/toy.js` if the shoulders moved, and `tools/dev/wares.mjs` (shop pictures).
+
 `rider_m` holds the share of the first colour, second colour and dark leather in red, green and blue (the rest is black). Each vehicle has one stunt pose there; its name and effect on drag are in `src/data/toys.js`. To look at a pose on every vehicle:
 
 ```sh
 CHROME=<browser> node tools/dev/poses.mjs <out> '{"stunt":1}' stunt
 CHROME=<browser> node tools/dev/sheet.mjs <out.jpg> stunt,foot,hang trike,kart 0.75,2.6 2    # many poses on one picture, close up
 CHROME=<browser> node tools/dev/limbs.mjs [vehicles] [moves]    # limbs that go through the vehicle, hands that miss, boots under the road
+CHROME=<browser> node tools/dev/bust.mjs <out.jpg> kart,luge seat,stunt 0.5,2.5,2.5^ clay    # neck, shoulders and back close up; clay: the plain body
 ```
 
 ### Vehicles
@@ -78,7 +81,7 @@ Seven bots (`src/sim/bot.js`) drive the same karts with the same inputs as the p
 
 `src/data/shop.js` lists what is for sale, `Save.buy()` and `Save.wear()` keep it, `Screens.shop()` shows it with the garage's stage and a closer camera. Hats are modelled in `tools/blender/hats.py` around the middle of the race helmet and hang on `Rider.hat`, which follows the head; `Toy.dress()` loads one only when it is worn or tried on. Most of them replace the helmet: `Rider.helmet(false)` leaves its faces out. Material names decide what a surface is, as for the vehicles; `_flow` at the end means cloth or hair in the wind, a node called `spin` turns. After a change: `blender -b -P tools/blender/hats.py -- <id>`, then `node tools/dev/wares.mjs hat_<id>` for the picture in the shop.
 
-A suit is a picture on the rider's own skin plus, for most, parts that stick out. `tools/assets/suits.py` paints the picture by where a point lies on the body (`rider_map.npz`, written by `tools/blender/rider.py`), so stripes run round arms and legs without a seam; the fourth channel says what the place is made of: 1 cloth, 0.75 leather, 0.45 gloss, 0.1 metal. `suitMaterial()` switches between leather and picture with a number, nothing is compiled again. `tools/blender/extras.py` builds capes, shells, wings and tails round the standing body; each part is named after the bone it hangs on. `_fly` means it hangs from a hinge: `Toy._wear()` lifts it with the speed, swings it out in a slide and folds it over the back of the vehicle at rest (`CAPE`). Cloth at the hips stays hidden while the rider sits on it.
+A suit is a picture on the rider's own skin plus, for most, parts that stick out. `tools/assets/suits.py` paints the picture by where a point lies on the body (`rider_map.npz`, written by `tools/blender/rider.py`), so stripes run round arms and legs without a seam; the fourth channel says what the place is made of: 1 cloth, 0.75 leather, 0.45 gloss, 0.1 metal. `suitMaterial()` switches between leather and picture with a number, nothing is compiled again. `tools/blender/extras.py` builds capes, shells, wings and tails round the standing body; each part is named after the bone it hangs on. Collars, straps, chains and cords follow the body with `drape()`, which finds the skin in a given direction from the neck. `_fly` means it hangs from a hinge: `Toy._wear()` lifts it with the speed, swings it out in a slide and folds it over the back of the vehicle at rest (`CAPE`). Cloth at the hips stays hidden while the rider sits on it.
 
 What sticks out has to make room for ten different seats. `_tail`: modelled straight back, 24 bones; `src/render/tail.js` lays it along `WAYS`, five points per vehicle from the lower back over the edge of the seat, and from there on lets it swing. `_wingL`, `_wingR` turn at their root, `_pack` gets flatter or hangs behind the backrest (`src/render/fit.js`). The tutu folds up round the waist by the numbers in `src/data/folds.json`, written by `tools/dev/folds.mjs` from the models. Once the rider is clear of the seat (stunt, fall, foot out) everything takes its own shape again. After a new vehicle, a new pose or a new costume:
 
@@ -87,7 +90,7 @@ CHROME=<browser> node tools/dev/folds.mjs                                       
 CHROME=<browser> node tools/dev/costumes.mjs <out.jpg> cow,dino all seat,stunt,brake 2.4     # vehicles down, costumes across: look at every one
 ```
 
-`tests/ui/tails.test.mjs` sends both tails through every move on every vehicle.
+`tests/ui/tails.test.mjs` sends both tails through every move on every vehicle, `tests/ui/shoulders.test.mjs` does the same for the shoulders and checks that the back runs into the neck without a bulge.
 
 ## Number and stickers
 

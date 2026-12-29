@@ -4,7 +4,7 @@ import REST from '../data/rider.json';
 
 /**
  * The rider's skeleton. A pose (see poses.js) says where hips, hands and feet go; arms and legs follow from that.
- * Every bone keeps `D`, its turn away from the rest pose. Helper bones (elbow, knee, seat, ankle, belly, neck, twist) take half of the
+ * Every bone keeps `D`, its turn away from the rest pose. Helper bones (delt, elbow, knee, seat, ankle, belly, neck, twist) take half of the
  * turn between their neighbours, which keeps the limbs full where they bend. Wrists and ankles stop where real ones stop.
  */
 const V = (a) => new THREE.Vector3(...(a ?? [0, 0, 0])), Q = () => new THREE.Quaternion(), M = () => new THREE.Matrix4(), { sin, cos, min, max } = Math, clamp = THREE.MathUtils.clamp;
@@ -47,8 +47,9 @@ export class Rider {
   _v(n, a) { return (this.at[n] ??= V()).fromArray(a); }
   _arm(p, s) {
     const { D, J, L } = this, n = (k) => k + s, H = HAND[s], tgt = this._v('hand' + s, p['hand' + s]), palm = this._v('palm' + s, p['palm' + s]).normalize(), face = this._v('face' + s, p['face' + s]), wf = min(1, face.length()), pole = this._v('el' + s, p['elbow' + s]), g = clamp(p['grip' + s], 0, 1), sh = J[n('arm')];
-    // the shoulder follows the hand a little
-    this._from(n('clav'), J.chest, null, D.chest); t3.copy(OFF[n('arm')]).applyQuaternion(D.chest); sh.copy(J[n('clav')]).add(t3); u.copy(tgt).sub(sh); const far = u.length(), k = 0.09 * THREE.MathUtils.smoothstep(far, 0.3, 0.62); w.copy(t3).addScaledVector(u.normalize(), k); D[n('clav')].setFromUnitVectors(a1.copy(t3).normalize(), a2.copy(w).normalize()).multiply(D.chest); sh.copy(OFF[n('arm')]).applyQuaternion(D[n('clav')]).add(J[n('clav')]);
+    // the shoulder follows the hand: up and ahead with a raised or stretched arm, but it hardly drops, except at full stretch
+    this._from(n('clav'), J.chest, null, D.chest); sh.copy(t3.copy(OFF[n('arm')]).applyQuaternion(D.chest)).add(J[n('clav')]); u.copy(tgt).sub(sh); const far = u.length(), k = THREE.MathUtils.smoothstep(far, 0.3, 0.62), out = s === 'L' ? 1 : -1; u.normalize().applyQuaternion(q1.copy(D.chest).invert());
+    w.copy(t3.copy(OFF[n('arm')])); w.x += out * 0.02 * max(0, u.x * out) * k; w.y += (u.y > 0 ? 0.085 : 0.014 + 0.02 * THREE.MathUtils.smoothstep(far, 0.56, 0.68)) * u.y * k; w.z += (u.z > 0 ? 0.065 : 0.035) * u.z * k; D[n('clav')].copy(D.chest).multiply(q1.setFromUnitVectors(t3.normalize(), w.normalize())); sh.copy(OFF[n('arm')]).applyQuaternion(D[n('clav')]).add(J[n('clav')]);
     const hold = this._c ??= V(), DH = D[n('hand')], DF = D[n('fore')]; hold.copy(H.pad).lerp(H.bar, g); wrist.copy(tgt).addScaledVector(palm, -0.09); let tw = 0;
     for (let i = 0; i < 3; i++) {
       const el = bend(sh, wrist, L.arm, L.fore, pole, J[n('fore')]); u.copy(el).sub(sh); w.copy(wrist).sub(el); ax.crossVectors(u, w); this._aim(n('arm'), u, ax); this._aim(n('fore'), w, ax); if (i === 2) break;
@@ -56,7 +57,7 @@ export class Rider {
       t3.copy(H.dir).applyQuaternion(DF); DH.setFromUnitVectors(t3, palm).multiply(DF); if (wf > 0.01) { q1.setFromRotationMatrix(m2.multiplyMatrices(frame(palm, face, m1), this.F[n('hand')])); DH.slerp(q1, wf); }
       q1.copy(DF).invert().multiply(DH); tw = clamp(split(q1, H.fore, q2), -1.5, 1.5); limit(q2, 1.25); DH.copy(DF).multiply(q2).multiply(q3.setFromAxisAngle(H.fore, tw)); wrist.copy(hold).applyQuaternion(DH).negate().add(tgt);
     }
-    J[n('hand')].copy(wrist); this._half(n('elbow'), n('arm'), n('fore')); D[n('twist')].copy(DF).multiply(q3.setFromAxisAngle(H.fore, tw));
+    J[n('hand')].copy(wrist); this._half(n('delt'), n('clav'), n('arm')); this._half(n('elbow'), n('arm'), n('fore')); D[n('twist')].copy(DF).multiply(q3.setFromAxisAngle(H.fore, tw));
     if (Math.abs(this.grip[s] - g) > 0.004) { this.grip[s] = g; for (const f of this.fing[s]) f.b.quaternion.copy(f.rest).multiply(q3.setFromAxisAngle(f.axis, f.open + (f.fist - f.open) * g)); }
   }
   _leg(p, s) {
@@ -71,10 +72,20 @@ export class Rider {
   hold(s) { const H = HAND[s]; return H.pad.clone().lerp(H.bar, max(0, this.grip[s])).applyQuaternion(this.D['hand' + s]).add(this.J['hand' + s]); }
   soles(s) { return [[0.17, -0.084], [-0.075, -0.084]].map(([f, h]) => SOLE[s].dir.clone().multiplyScalar(f).addScaledVector(SOLE[s].up, h).applyQuaternion(this.D['foot' + s]).add(this.J['foot' + s])); }
   get sole() { return { L: SOLE.L.dir, R: SOLE.R.dir }; }
+  /** Belly, chest, neck and head, from the turns of hips, chest and head. */
+  _trunk() {
+    const { D, J } = this; this._half('belly', 'hips', 'chest'); this._half('neck', 'chest', 'head'); this._from('belly', J.hips, null, D.hips); this._from('chest', J.belly, null, D.belly); J.head.copy(HEAD.neck).applyQuaternion(D.chest).add(J.chest).add(a1.copy(HEAD.head).applyQuaternion(D.neck)); this.hat.quaternion.copy(D.head); this.hat.position.copy(CROWN).applyQuaternion(D.head).add(J.head);
+  }
+  /** A hand that holds on but falls short: the chest leans and turns towards it. True if it had to. */
+  _stretch(p) {
+    const { D, J } = this; let any = false; for (const s of 'LR') {
+      const g = THREE.MathUtils.smoothstep(p['grip' + s], 0.3, 0.6), H = HAND[s]; if (g === 0) continue; w.copy(H.pad).lerp(H.bar, clamp(p['grip' + s], 0, 1)).applyQuaternion(D['hand' + s]).add(J['hand' + s]); w.subVectors(this.at['hand' + s], w); if (w.length() < 0.003) continue;
+      u.subVectors(J['arm' + s], J.chest); ax.crossVectors(u, w); const a = ax.length() / u.lengthSq(); if (a < 1e-4) continue; D.chest.premultiply(q1.setFromAxisAngle(ax.normalize(), min(0.22, a) * g)); any = true; } return any;
+  }
   /** p: a pose as described in poses.js. */
   pose(p) {
-    const { D, J, bones, rest } = this; J.hips.fromArray(p.hips); D.hips.setFromEuler(eu.set(...p.hip)); D.chest.setFromEuler(eu.set(...p.chest)); D.head.setFromEuler(eu.set(...p.head)); this._half('belly', 'hips', 'chest'); this._half('neck', 'chest', 'head');
-    this._from('belly', J.hips, null, D.hips); this._from('chest', J.belly, null, D.belly); J.head.copy(HEAD.neck).applyQuaternion(D.chest).add(J.chest).add(a1.copy(HEAD.head).applyQuaternion(D.neck)); this.hat.quaternion.copy(D.head); this.hat.position.copy(CROWN).applyQuaternion(D.head).add(J.head); for (const s of 'LR') { this._arm(p, s); this._leg(p, s); }
+    const { D, J, bones, rest } = this; J.hips.fromArray(p.hips); D.hips.setFromEuler(eu.set(...p.hip)); D.chest.setFromEuler(eu.set(...p.chest)); D.head.setFromEuler(eu.set(...p.head)); this._trunk(); for (const s of 'LR') { this._arm(p, s); this._leg(p, s); }
+    for (let i = 0; i < 3 && this._stretch(p); i++) { this._trunk(); for (const s of 'LR') this._arm(p, s); }
     bones.hips.position.copy(J.hips); for (const [n, up] of this.order) { q1.copy(D[n]).multiply(rest[n]); if (up) bones[n].quaternion.copy(q2.copy(D[up]).multiply(rest[up]).invert()).multiply(q1); else bones[n].quaternion.copy(q1); }
   }
 }
