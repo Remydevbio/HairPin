@@ -8,9 +8,9 @@ if os.environ.get('LOOK'):
 FING = [f + str(i) for f in 'imrpt' for i in (1, 2, 3)]
 BONES = [('hips', None, 'hips', 'belly'), ('belly', 'hips', 'belly', 'chest'), ('chest', 'belly', 'chest', 'neck'), ('neck', 'chest', 'neck', 'head'), ('head', 'neck', 'head', None)]
 for n in 'LR':
-    for a, b, c, d in (('clav', 'chest', 'clav', 'arm'), ('arm', 'clav', 'arm', 'fore'), ('elbow', 'arm', 'fore', None), ('fore', 'arm', 'fore', 'hand'), ('twist', 'fore', 'hand', None), ('hand', 'fore', 'hand', 'm1'), ('seat', 'hips', 'thigh', None), ('thigh', 'hips', 'thigh', 'shin'), ('knee', 'thigh', 'shin', None), ('shin', 'thigh', 'shin', 'foot'), ('ankle', 'shin', 'foot', None), ('foot', 'shin', 'foot', 'ball'), ('toes', 'foot', 'ball', 'tip')): BONES.append((a + n, b if b in ('chest', 'hips') else b + n, c + n, d and d + n))
+    for a, b, c, d in (('clav', 'chest', 'clav', 'arm'), ('arm', 'clav', 'arm', 'fore'), ('delt', 'clav', 'arm', None), ('elbow', 'arm', 'fore', None), ('fore', 'arm', 'fore', 'hand'), ('twist', 'fore', 'hand', None), ('hand', 'fore', 'hand', 'm1'), ('seat', 'hips', 'thigh', None), ('thigh', 'hips', 'thigh', 'shin'), ('knee', 'thigh', 'shin', None), ('shin', 'thigh', 'shin', 'foot'), ('ankle', 'shin', 'foot', None), ('foot', 'shin', 'foot', 'ball'), ('toes', 'foot', 'ball', 'tip')): BONES.append((a + n, b if b in ('chest', 'hips') else b + n, c + n, d and d + n))
     for f in FING: BONES.append((f + n, ('hand' if f[1] == '1' else f[0] + str(int(f[1]) - 1)) + n, f + n, f[0] + str(int(f[1]) + 1) + n))
-NB = [b[0] for b in BONES]; IB = {n: i for i, n in enumerate(NB)}; HELP = ('elbow', 'twist', 'seat', 'knee', 'ankle', 'toes')
+NB = [b[0] for b in BONES]; IB = {n: i for i, n in enumerate(NB)}; HELP = ('delt', 'elbow', 'twist', 'seat', 'knee', 'ankle', 'toes')
 heat = [b for b in BONES if b[3] and b[0].rstrip('LR') not in HELP and b[0].rstrip('LR') != 'foot']
 arm_ = bpy.data.armatures.new('heat'); rig = link(bpy.data.objects.new('heat', arm_)); bpy.context.view_layer.objects.active = rig; bpy.ops.object.mode_set(mode='EDIT')
 for n, p, a, b in heat: e = arm_.edit_bones.new(n); e.head = J[a].tolist(); e.tail = J[b].tolist()
@@ -20,15 +20,18 @@ for vt in hb.data.vertices:
     for g in vt.groups:
         if g.group in gi: W[gi[g.group], vt.index] = g.weight
 bpy.data.objects.remove(hb); bpy.data.objects.remove(rig); print('unweighted', int((W.sum(0) < .01).sum()))
+if (W.sum(0) < .01).mean() > .02: sys.exit('STOP: bone heat found no weights; look for flat faces or loose corners in the body')
 nb2 = [set() for _ in range(len(bv))]
 for f in bf:
     for i in range(len(f)): nb2[f[i]].add(f[i - 1]); nb2[f[i - 1]].add(f[i])
 E2 = np.array([(i, j) for i, n in enumerate(nb2) for j in n]); D2 = np.bincount(E2[:, 0], minlength=len(bv)).astype(np.float32)
 P = co(body); g = panels(P); tip = step(.9, 1.1, g['ft']) * g['arm']
 for _ in range(7): s = np.zeros_like(W.T); np.add.at(s, E2[:, 0], W.T[E2[:, 1]]); W = W + ((s / D2[:, None]).T - W) * (.5 - .42 * tip)
+ball_ = np.exp(-(np.linalg.norm(P * np.where(P[:, :1] < 0, A3(-1, 1, 1), A3(1, 1, 1)) - S1['arm'], axis=1) / .085) ** 4) # wide, soft transitions round the shoulder joint
+for _ in range(10): s = np.zeros_like(W.T); np.add.at(s, E2[:, 0], W.T[E2[:, 1]]); W = W + ((s / D2[:, None]).T - W) * .5 * ball_
 W[:, W.sum(0) < .01] = 0; W /= np.maximum(W.sum(0), 1e-6); w_ = lambda n: W[IB[n]]
 def half(a, b, h, k=1.): m = np.minimum(w_(a), w_(b)) * k; W[IB[h]] += 2 * m; W[IB[a]] -= m; W[IB[b]] -= m
-for s, n in SIDES: half('arm' + n, 'fore' + n, 'elbow' + n); half('hips', 'thigh' + n, 'seat' + n); half('thigh' + n, 'shin' + n, 'knee' + n); t = step(.25, .95, g['ft']) * w_('fore' + n); W[IB['twist' + n]] += t; W[IB['fore' + n]] -= t
+for s, n in SIDES: half('clav' + n, 'arm' + n, 'delt' + n); half('chest', 'arm' + n, 'delt' + n); half('arm' + n, 'fore' + n, 'elbow' + n); half('hips', 'thigh' + n, 'seat' + n); half('thigh' + n, 'shin' + n, 'knee' + n); t = step(.25, .95, g['ft']) * w_('fore' + n); W[IB['twist' + n]] += t; W[IB['fore' + n]] -= t
 def rigid(o, name, p):
     w = np.zeros((len(BONES), len(p)), np.float32); s = 1 if name[-1] == 'L' else -1
     if not name.startswith('boot'): w[IB[name]] = 1; return w
@@ -58,7 +61,7 @@ def paint(p, nn, part):
     if k == 'body':
         g = panels(p); x, y, z, arm = g['x'], g['y'], g['z'], g['arm']; c[:] = CA; o = nrm(g['ao']); tor = ~arm & (z > .84); edge = .95 + .3 * x - .05 * step(-.02, .06, y) * step(.08, .0, x)
         def put_(sel, col): c[sel] = col
-        put_(tor & (x > .112 - .1 * (z - 1.05)) & (z < 1.235) & (np.abs(y - .0) < .062), DK); d = z - (1.2 + x * .72); put_(tor & (np.abs(d) < .021), CB); put_(tor & (np.abs(d + .031) < .0045), CB); put_(tor & (z > 1.425), BLK); put_(tor & (np.abs(z - 1.425) < .006), CB)
+        put_(tor & (x > .112 - .1 * (z - 1.05)) & (z < 1.235) & (np.abs(y - .0) < .062), DK); d = z - (1.2 + x * .72); yoke = (z > .84) & ~(arm & (g['at'] > .4)); put_(yoke & (np.abs(d) < .021), CB); put_(yoke & (np.abs(d + .031) < .0045), CB); cl = np.where(z > 1.36, collar(p), -1); put_(tor & (cl > 0), DK); put_(tor & (np.abs(cl - .0032) < .0028), CB); put_(tor & (cl > .033), BLK)
         put_(~arm & (z < edge), DK); put_(~arm & (np.abs(z - edge) < .006), BLK)
         # arms: a stripe from the shoulder to the cuff, dark underside
         aa = arm & (g['at'] < 1) ; u = o @ nrm(A3(-1, .0, -.42)); put_(aa & (u > .55), DK); fo = nrm(g['fo']); put_(arm & (g['at'] >= .97) & (fo @ nrm(A3(-.9, -.2, -.3)) > .1), DK); s_ = np.abs(y - .004 - g['ft'].clip(0, 1) * -.05); put_(arm & (d < -.04) & (s_ < .012) & (x > .15) & (np.where(g['at'] < 1, o[:, 0], fo[:, 0]) > 0), CB); put_(arm & (np.abs((g['at'] - .52) * g['La']) < .004), BLK)
@@ -94,7 +97,7 @@ def rot(a, t): a = nrm(np.array(a, np.float64)); K = np.array([[0, -a[2], a[1]],
 def root(M): q = Matrix(M.tolist()).to_quaternion(); q = Quaternion().slerp(q, .5); return np.array(q.to_matrix())
 RAD = math.radians; Rw, Jn = {}, {}; X_ = (1, 0, 0); Rw['hips'] = rot(X_, RAD(-6)); Rw['belly'] = rot(X_, RAD(0)); Rw['chest'] = rot(X_, RAD(6)); Rw['neck'] = rot(X_, RAD(3)); Rw['head'] = np.eye(3)
 for s, n in SIDES:
-    q = lambda k: J[k + n]; Rw['clav' + n] = Rw['chest'] @ rot((0, 0, 1), s * RAD(-6)); Rw['arm' + n] = rot((0, 1, 0), s * RAD(4)) @ rot(X_, RAD(-46)); h = np.cross(q('fore') - q('arm'), q('hand') - q('fore')); Rw['fore' + n] = Rw['arm' + n] @ rot(h, RAD(52)); Rw['hand' + n] = Rw['fore' + n]; Rw['twist' + n] = Rw['fore' + n]; Rw['elbow' + n] = Rw['arm' + n] @ root(Rw['arm' + n].T @ Rw['fore' + n])
+    q = lambda k: J[k + n]; Rw['clav' + n] = Rw['chest'] @ rot((0, 0, 1), s * RAD(-6)); Rw['arm' + n] = rot((0, 1, 0), s * RAD(4)) @ rot(X_, RAD(-46)); h = np.cross(q('fore') - q('arm'), q('hand') - q('fore')); Rw['fore' + n] = Rw['arm' + n] @ rot(h, RAD(52)); Rw['hand' + n] = Rw['fore' + n]; Rw['twist' + n] = Rw['fore' + n]; Rw['delt' + n] = Rw['clav' + n] @ root(Rw['clav' + n].T @ Rw['arm' + n]); Rw['elbow' + n] = Rw['arm' + n] @ root(Rw['arm' + n].T @ Rw['fore' + n])
     Rw['thigh' + n] = rot(X_, RAD(-58)); Rw['shin' + n] = rot(X_, RAD(4)); Rw['foot' + n] = Rw['toes' + n] = Rw['ankle' + n] = Rw['shin' + n]; Rw['knee' + n] = Rw['thigh' + n] @ root(Rw['thigh' + n].T @ Rw['shin' + n]); Rw['seat' + n] = Rw['hips'] @ root(Rw['hips'].T @ Rw['thigh' + n])
     for f in FING: Rw[f + n] = Rw['hand' + n]
 at = {'hips': np.zeros(3)}; HEAD = {b[0]: b[2] for b in BONES}; PAR = {b[0]: b[1] for b in BONES}
@@ -109,7 +112,7 @@ bpy.ops.object.mode_set(mode='OBJECT')
 for i, n in enumerate(NB):
     gr = lo.vertex_groups.new(name=n)
     for v_ in np.flatnonzero(W[i]): gr.add([int(v_)], float(W[i, v_]), 'REPLACE')
-back = (PID == 0) & (vnorm(lo)[:, 1] > 0) & (POS[:, 2] > 1.0) & (np.abs(POS[:, 0]) < .2); num = np.where(back[:, None], np.stack([POS[:, 0] / .082, (POS[:, 2] - 1.318) / .0615], 1), 9)
+back = (PID == 0) & (vnorm(lo)[:, 1] > 0) & (POS[:, 2] > 1.0) & (np.abs(POS[:, 0]) < .2); far_ = np.stack([np.where(POS[:, 0] < 0, -9, 9), np.full(len(POS), 9)], 1); num = np.where(back[:, None], np.stack([POS[:, 0] / .082, (POS[:, 2] - 1.318) / .0615], 1), far_) # away to its own side, or slivers of the number show up where the back ends
 for name, kind, a in (('_kind', 'FLOAT', KIND), ('_num', 'FLOAT2', num)): t = lo.data.attributes.new(name, kind, 'POINT'); t.data.foreach_set('value' if kind == 'FLOAT' else 'vector', a.astype(np.float32).ravel())
 lo.name = 'rider'; lo.data.materials.clear(); lo.data.materials.append(mat('rider')); bpy.data.objects.remove(hi)
 # a light one for riders further away, on the same bones and pictures
